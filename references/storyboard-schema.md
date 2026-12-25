@@ -28,16 +28,27 @@
     "types": ["remotion-components", "lottie", "alpha-video", "sfx"],
     "priorityNote": "未与用户指令或参考视频指定维度冲突时，优先复用本动效库"
   },
+  "theme": {
+    "preset": "editorial-light",
+    "background": "#FAF6EE",
+    "primary": "#2563EB",
+    "accent": "#FACC15",
+    "danger": "#EF4444",
+    "success": "#22C55E",
+    "text": "#111827",
+    "subtitleStyle": "黑底白字圆角胶囊，高对比易读",
+    "chapterBar": true
+  },
   "referenceStyle": {
     "enabled": false,
     "videoPath": "",
     "targetDimensions": ["motion", "transitions", "pacing", "color", "subtitle", "layout", "audio"],
     "avgCutIntervalSec": 3.5,
-    "colorPalette": { "primary": "#111827", "accent": "#3B82F6", "text": "#FFFFFF" },
-    "subtitleStyle": "白字微阴影，关键词高亮黄色放大",
-    "motionStyle": "轻快 spring 弹入 + 简洁滑动转场",
-    "highlightBoxStyle": "细圆角高亮框 + 周边轻微暗化",
-    "audioSfx": "轻量转场音效 + 克制 Lo-fi BGM"
+    "colorPalette": { "background": "#FAF6EE", "primary": "#2563EB", "accent": "#FACC15", "text": "#111827" },
+    "subtitleStyle": "黑底白字圆角胶囊，关键词高亮",
+    "motionStyle": "轻快 spring 物理弹入 + 丝滑卡片交错入场",
+    "highlightBoxStyle": "利落描边高亮框 + 周边柔和弱化",
+    "audioSfx": "轻量转场音效 + 克制 BGM"
   },
   "voiceoverVideo": "精剪口播-video.mp4",
   "subtitleSrt": "口播字幕文件.srt",
@@ -61,12 +72,13 @@
   "scenes": [
     {
       "id": "scene-01",
+      "chapter": "01 核心亮点",
       "startSec": 0.0,
       "endSec": 5.2,
       "subtitleText": "今天教你用 FFmpeg 和 Whisper 自动剪口播视频。",
-      "visualType": "broll-with-icons",
-      "layout": "split-left",
-      "mediaPath": "assets/stock/editing-desk.mp4",
+      "visualType": "infographic-matrix",
+      "layout": "card-matrix",
+      "mediaPath": "",
       "icons": [
         {
           "tool": "FFmpeg",
@@ -83,16 +95,17 @@
       "sfx": [
         { "atSec": 0.2, "type": "pop", "path": "assets/sfx/pop.wav" }
       ],
-      "transition": "fade",
+      "transition": "spring-pop",
       "showPip": true
     },
     {
       "id": "scene-02",
+      "chapter": "02 实操演示",
       "startSec": 5.2,
       "endSec": 12.8,
       "subtitleText": "看这里，只需要运行这一行检测命令就能检查环境。",
-      "visualType": "screen-recording",
-      "layout": "center-stage",
+      "visualType": "evidence-window",
+      "layout": "evidence-focus",
       "mediaPath": "录屏-终端演示.mp4",
       "zoom": {
         "enabled": true,
@@ -125,7 +138,7 @@
 
 > **强校验约束**：
 > 1. 同一场景内 `highlights` 数组必须按时间升序排列，且严格满足 `highlights[i].startSec >= highlights[i-1].endSec`（框体互斥，上一个完全消失下一个才出现）。
-> 2. `layout` 取值支持 `full` / `split-left` / `split-right` / `center-stage` / `split-top`，**严禁整部视频全部场景都填 `full`**，需按内容节奏灵活交替窗口化版式。
+> 2. `layout` 支持 `infographic-stage` / `vs-compare` / `card-matrix` / `evidence-focus` / `full-speaker` / `split-top`，**严禁整部视频靠凑数网图拼贴，也严禁全片套用单一死板模板**。
 
 ---
 
