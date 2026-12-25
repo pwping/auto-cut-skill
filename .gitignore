@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / Remotion 渲染临时目录
+node_modules/
+.remotion-work/
+.ref-frames/
+out/
+
+# 媒体与工作产物（避免误提交大视频文件）
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.mp3
+*.wav
+*.m4a
+*.srt
+keep_segments.json
+storyboard.json
+剪辑分镜表.md
+assets/
+
+# OS
+.DS_Store
+Thumbs.db
