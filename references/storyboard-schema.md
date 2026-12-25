@@ -65,6 +65,7 @@
       "endSec": 5.2,
       "subtitleText": "今天教你用 FFmpeg 和 Whisper 自动剪口播视频。",
       "visualType": "broll-with-icons",
+      "layout": "split-left",
       "mediaPath": "assets/stock/editing-desk.mp4",
       "icons": [
         {
@@ -91,6 +92,7 @@
       "endSec": 12.8,
       "subtitleText": "看这里，只需要运行这一行检测命令就能检查环境。",
       "visualType": "screen-recording",
+      "layout": "center-stage",
       "mediaPath": "录屏-终端演示.mp4",
       "zoom": {
         "enabled": true,
@@ -121,7 +123,9 @@
 }
 ```
 
-> **强校验约束**：同一场景内 `highlights` 数组必须按时间升序排列，且严格满足 `highlights[i].startSec >= highlights[i-1].endSec`（框体互斥，上一个完全消失下一个才出现）。
+> **强校验约束**：
+> 1. 同一场景内 `highlights` 数组必须按时间升序排列，且严格满足 `highlights[i].startSec >= highlights[i-1].endSec`（框体互斥，上一个完全消失下一个才出现）。
+> 2. `layout` 取值支持 `full` / `split-left` / `split-right` / `center-stage` / `split-top`，**严禁整部视频全部场景都填 `full`**，需按内容节奏灵活交替窗口化版式。
 
 ---
 
@@ -138,8 +142,8 @@
 - **定稿口播**：`精剪口播-video.mp4`
 - **字幕文件**：`口播字幕文件.srt`
 
-| 分镜 | 时间戳 | 口播字幕 | 画面素材（来源） | 动效 / 聚焦 / 高亮说明 | 头像 PiP |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| 01 | 00:00.0 - 00:05.2 | 今天教你用 FFmpeg 和 Whisper 自动剪口播视频。 | `assets/stock/editing-desk.mp4`（Pexels 无版权） | 弹出 FFmpeg + Whisper 官方图标 + 关键词动效 | 显示（右上正方形） |
-| 02 | 00:05.2 - 00:12.8 | 看这里，只需要运行这一行检测命令就能检查环境。 | `录屏-终端演示.mp4`（本地） | 一上来推近至 (35%, 42%)；6.0-9.2s 高亮第 3 行，9.3-12.5s 切换高亮第 7 行 | 显示（右上正方形） |
+| 分镜 | 时间戳 | 口播字幕 | 版式 | 画面素材（来源） | 动效 / 聚焦 / 高亮说明 | 头像 PiP |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 01 | 00:00.0 - 00:05.2 | 今天教你用 FFmpeg 和 Whisper 自动剪口播视频。 | 左 2/3 素材窗 + 右 1/3 文字动效 | `assets/stock/editing-desk.mp4`（Pexels 无版权） | 右侧弹出 FFmpeg + Whisper 官方图标与关键词动效 | 显示（右上正方形） |
+| 02 | 00:05.2 - 00:12.8 | 看这里，只需要运行这一行检测命令就能检查环境。 | 居中悬浮画框 | `录屏-终端演示.mp4`（本地） | 一上来推近至 (35%, 42%)；6.0-9.2s 高亮第 3 行，9.3-12.5s 切换高亮第 7 行 | 显示（右上正方形） |
 ```

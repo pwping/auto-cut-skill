@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
 """
-阶段 1：口播精剪脚本
+阶段 1：口播精剪脚本（智能按需音频处理：克制、自然、绝不过度优化导致刺耳）
 功能：
 1. 读取保留时间段 JSON（keep_segments.json）
-2. 自动加入 100-200ms（默认 120ms）呼吸感留白，并合并重叠区间
-3. 每个剪辑点施加 15-30ms（默认 20ms）音频淡入淡出，消除切口爆音
-4. 统一做基础低切降噪与 -14 LUFS 响度标准化
-5. 自动按版本号递增命名：精剪口播-video.mp4 -> 精剪口播-video-1.mp4 -> -2.mp4，绝不覆盖旧文件
+2. 非对称呼吸感留白：句首默认 50ms（避开开口前吸气），句尾默认 120ms（保留尾音自然衰减）
+3. 每个剪辑点施加 20ms 音频淡入淡出，消除切口“啪嗒”爆音
+4. 智能按需音量提亮：先测原片响度，仅在声音偏小（< -19 LUFS）时纯线性温和提亮至 -17 LUFS（+ 透明防削波限幅），声音原本够大则不放大
+5. 智能按需环境降噪（--denoise auto|on|off）：仅在检测到明显环境底噪或手动指定时才温和降噪，干净录音绝不强加频域降噪以免刺耳
+6. 锁定 48kHz 标准采样率；自动按版本号递增命名（精剪口播-video.mp4 -> -1.mp4 -> -2.mp4），绝不覆盖旧文件
 """
 
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 def probe_media(input_path: Path) -> Tuple[float, bool]:
@@ -46,6 +48,89 @@ def probe_media(input_path: Path) -> Tuple[float, bool]:
     return duration, has_video
 
 
+def analyze_audio(input_path: Path) -> Dict[str, Optional[float]]:
+    """
+    分析原片综合响度 (LUFS)、峰值 (dB) 以及静音/停顿段底噪估算 (dB)。
+    用于决定是否需要纯线性提亮或温和环境降噪。
+    """
+    cmd = [
+        "ffmpeg",
+        "-hide_banner",
+        "-i",
+        str(input_path),
+        "-af",
+        "volumedetect,ebur128,silencedetect=n=-35dB:d=0.35",
+        "-f",
+        "null",
+        "-",
+    ]
+    proc = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    stderr = proc.stderr
+
+    lufs_matches = re.findall(r"^\s*I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", stderr, flags=re.M)
+    max_matches = re.findall(r"max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", stderr)
+    mean_matches = re.findall(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", stderr)
+
+    integrated_lufs = float(lufs_matches[-1]) if lufs_matches else None
+    max_db = float(max_matches[-1]) if max_matches else None
+    mean_db = float(mean_matches[-1]) if mean_matches else None
+
+    # 抽样最长的一段停顿估算环境底噪电平
+    starts = [float(x) for x in re.findall(r"silence_start:\s*(\d+(?:\.\d+)?)", stderr)]
+    ends = [float(x) for x in re.findall(r"silence_end:\s*(\d+(?:\.\d+)?)", stderr)]
+    noise_floor_db: Optional[float] = None
+    best_span: Optional[Tuple[float, float]] = None
+    for s, e in zip(starts, ends):
+        if e - s >= 0.35 and (best_span is None or (e - s) > (best_span[1] - best_span[0])):
+            best_span = (s, e)
+
+    if best_span is not None:
+        s, e = best_span
+        # 避开首尾 50ms 语音残响
+        s_in = s + 0.05
+        e_in = min(e - 0.05, s_in + 1.5)
+        if e_in - s_in >= 0.2:
+            p_nf = subprocess.run(
+                [
+                    "ffmpeg",
+                    "-hide_banner",
+                    "-ss",
+                    f"{s_in:.3f}",
+                    "-to",
+                    f"{e_in:.3f}",
+                    "-i",
+                    str(input_path),
+                    "-af",
+                    "volumedetect",
+                    "-f",
+                    "null",
+                    "-",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            nf_match = re.findall(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", p_nf.stderr)
+            if nf_match:
+                noise_floor_db = float(nf_match[-1])
+
+    return {
+        "integrated_lufs": integrated_lufs,
+        "mean_db": mean_db,
+        "max_db": max_db,
+        "noise_floor_db": noise_floor_db,
+    }
+
+
 def next_version_path(output_dir: Path, base_name: str = "精剪口播-video", ext: str = ".mp4") -> Path:
     """生成不覆盖历史版本的递增路径。"""
     first = output_dir / f"{base_name}{ext}"
@@ -62,14 +147,15 @@ def next_version_path(output_dir: Path, base_name: str = "精剪口播-video", e
 def normalize_segments(
     raw_segments: List[Dict[str, float]],
     total_duration: float,
-    padding: float,
+    pad_start: float,
+    pad_end: float,
     min_gap: float = 0.05,
 ) -> List[Tuple[float, float]]:
-    """应用呼吸感留白、边界钳制，并合并重叠或极近区间。"""
+    """应用非对称呼吸感留白、边界钳制，并合并重叠或极近区间。"""
     expanded: List[Tuple[float, float]] = []
     for seg in raw_segments:
-        s = max(0.0, float(seg["start"]) - padding)
-        e = min(total_duration, float(seg["end"]) + padding)
+        s = max(0.0, float(seg["start"]) - pad_start)
+        e = min(total_duration, float(seg["end"]) + pad_end)
         if e - s > 0.05:
             expanded.append((s, e))
 
@@ -91,8 +177,7 @@ def build_filter_complex(
     segments: List[Tuple[float, float]],
     has_video: bool,
     fade: float,
-    denoise: bool,
-    loudnorm: bool,
+    audio_filters: List[str],
 ) -> str:
     lines: List[str] = []
     concat_inputs: List[str] = []
@@ -120,13 +205,6 @@ def build_filter_complex(
     out_tags = "[vcat][acat]" if has_video else "[acat]"
     lines.append(f"{''.join(concat_inputs)}concat=n={n}:v={v_flag}:a=1{out_tags};")
 
-    audio_filters: List[str] = []
-    if denoise:
-        audio_filters.append("highpass=f=80")
-        audio_filters.append("afftdn=nf=-25")
-    if loudnorm:
-        audio_filters.append("loudnorm=I=-14:TP=-1.5:LRA=11")
-
     if audio_filters:
         lines.append(f"[acat]{','.join(audio_filters)}[aout]")
     else:
@@ -139,15 +217,36 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="口播视频精剪脚本（带呼吸感留白、防爆音与自动版本递增）")
+    parser = argparse.ArgumentParser(
+        description="口播视频精剪脚本（非对称留白、防爆音、智能按需纯线性提亮与环境降噪、版本递增）"
+    )
     parser.add_argument("--input", required=True, help="原始口播视频路径")
     parser.add_argument("--segments", required=True, help="保留区间 JSON 文件路径")
     parser.add_argument("--output-dir", default=".", help="输出目录（默认当前工作目录）")
     parser.add_argument("--base-name", default="精剪口播-video", help="输出基础文件名")
-    parser.add_argument("--padding", type=float, default=0.12, help="前后呼吸感留白秒数（建议 0.10-0.20）")
+    parser.add_argument("--pad-start", type=float, default=0.05, help="句首留白秒数（默认 0.05s，避开开口前吸气）")
+    parser.add_argument("--pad-end", type=float, default=0.12, help="句尾留白秒数（默认 0.12s，保留尾音自然衰减）")
+    parser.add_argument("--padding", type=float, default=None, help="可选：对称留白秒数（设置后覆盖 pad-start 与 pad-end）")
     parser.add_argument("--fade", type=float, default=0.02, help="切点防爆音淡入淡出秒数（建议 0.015-0.03）")
-    parser.add_argument("--no-denoise", action="store_true", help="关闭基础降噪")
-    parser.add_argument("--no-loudnorm", action="store_true", help="关闭 -14 LUFS 响度统一")
+    parser.add_argument(
+        "--target-lufs",
+        type=float,
+        default=-17.0,
+        help="声音偏小时的纯线性提亮目标响度（默认 -17.0 LUFS，温和清晰不刺耳）",
+    )
+    parser.add_argument(
+        "--quiet-threshold-lufs",
+        type=float,
+        default=-19.0,
+        help="低于该响度才触发纯线性音量提亮（默认 -19.0 LUFS；高于此值则不放大）",
+    )
+    parser.add_argument("--no-auto-gain", action="store_true", help="关闭声音偏小自动纯线性提亮")
+    parser.add_argument(
+        "--denoise",
+        default="auto",
+        choices=["auto", "on", "off"],
+        help="环境底噪清理模式：auto=仅在检测到明显环境底噪(>=-48dB)时温和降噪，on=强制温和降噪，off=关闭",
+    )
     args = parser.parse_args()
 
     input_path = Path(args.input).resolve()
@@ -160,9 +259,36 @@ def main() -> None:
     if not segments_path.exists():
         raise FileNotFoundError(f"找不到保留区间文件：{segments_path}")
 
+    pad_start = args.padding if args.padding is not None else args.pad_start
+    pad_end = args.padding if args.padding is not None else args.pad_end
+
     raw_segments = json.loads(segments_path.read_text(encoding="utf-8"))
     total_duration, has_video = probe_media(input_path)
-    segments = normalize_segments(raw_segments, total_duration, padding=args.padding)
+    segments = normalize_segments(raw_segments, total_duration, pad_start=pad_start, pad_end=pad_end)
+    audio_stats = analyze_audio(input_path)
+
+    audio_filters: List[str] = []
+
+    # 1. 环境音按需温和清理（干净录音绝不强加频域降噪，避免金属毛刺）
+    noise_floor = audio_stats["noise_floor_db"]
+    apply_denoise = (
+        args.denoise == "on"
+        or (args.denoise == "auto" and noise_floor is not None and noise_floor >= -48.0)
+    )
+    if apply_denoise:
+        audio_filters.append("highpass=f=80")
+        audio_filters.append("afftdn=nf=-25")
+
+    # 2. 音量按需纯线性提亮（原声够大不动它，偏小才纯线性放大 + 透明防削波）
+    measured_lufs = audio_stats["integrated_lufs"]
+    max_db = audio_stats["max_db"]
+    applied_gain_db = 0.0
+    if not args.no_auto_gain and measured_lufs is not None and measured_lufs < args.quiet_threshold_lufs:
+        applied_gain_db = round(min(14.0, max(0.0, args.target_lufs - measured_lufs)), 1)
+        if applied_gain_db >= 1.0:
+            audio_filters.append(f"volume={applied_gain_db}dB")
+            if max_db is None or (max_db + applied_gain_db) > -1.5:
+                audio_filters.append("alimiter=limit=-1.5dB:attack=5:release=50")
 
     ext = ".mp4" if has_video else ".m4a"
     output_path = next_version_path(output_dir, base_name=args.base_name, ext=ext)
@@ -171,8 +297,7 @@ def main() -> None:
         segments=segments,
         has_video=has_video,
         fade=args.fade,
-        denoise=not args.no_denoise,
-        loudnorm=not args.no_loudnorm,
+        audio_filters=audio_filters,
     )
 
     with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8", delete=False) as tf:
@@ -189,12 +314,13 @@ def main() -> None:
                 "-preset", "medium",
                 "-crf", "18",
                 "-pix_fmt", "yuv420p",
+                "-ar", "48000",
                 "-c:a", "aac",
                 "-b:a", "192k",
                 "-movflags", "+faststart",
             ]
         else:
-            cmd += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
+            cmd += ["-map", "[aout]", "-ar", "48000", "-c:a", "aac", "-b:a", "192k"]
         cmd.append(str(output_path))
 
         subprocess.run(cmd, check=True)
@@ -203,12 +329,17 @@ def main() -> None:
             os.remove(filter_script_path)
 
     kept_duration = sum(e - s for s, e in segments)
-    summary = {
+    summary: Dict[str, Any] = {
         "output_file": str(output_path),
         "segments_count": len(segments),
         "original_duration_sec": round(total_duration, 2),
         "kept_duration_sec": round(kept_duration, 2),
         "removed_duration_sec": round(max(0.0, total_duration - kept_duration), 2),
+        "pad_start_sec": pad_start,
+        "pad_end_sec": pad_end,
+        "audio_analysis": audio_stats,
+        "applied_linear_gain_db": applied_gain_db,
+        "denoise_applied": apply_denoise,
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 

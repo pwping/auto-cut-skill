@@ -48,8 +48,10 @@
 ## 3. 真实官方图标与无版权素材获取规范
 
 ### 真实官方图标（铁律 1）
-1. **本地已安装工具优先**：
-   - Windows 可检索常见安装路径：`C:\Program Files\`、`C:\Program Files (x86)\`、`%LOCALAPPDATA%\Programs\`，提取官方 `.png` / `.svg` / `.ico` 图标（若为 `.ico` 可用 Python Pillow 转为高清 `.png`）。
+1. **本地已安装工具优先（全平台支持）**：
+   - **Windows**：检索 `C:\Program Files\`、`C:\Program Files (x86)\`、`%LOCALAPPDATA%\Programs\` 及开始菜单快捷方式指向目录，提取官方 `.png` / `.svg` / `.ico` 图标（若为 `.ico` 可用 Python `Pillow` 转为高清 `.png`，必要时可从 `.exe` 资源提取高分图标）。
+   - **macOS**：检索 `/Applications/<App>.app/Contents/Resources/`、`~/Applications/` 与 `/System/Applications/`（可查 `Info.plist` 的 `CFBundleIconFile` 字段），提取官方 `.icns` / `.png` / `.svg`（`.icns` 可直接用系统自带命令 `sips -s format png <icon.icns> --out <out.png>` 转为高清 `.png`）。
+   - **Linux**：检索 `/usr/share/icons/hicolor/`（优先 `scalable/` 的 `.svg` 或 `512x512/`、`256x256/` 的 `.png`）、`/usr/share/pixmaps/`、`~/.local/share/icons/`、`/opt/`、`/var/lib/flatpak/exports/share/icons/` 及 `/snap/<tool>/current/`，也可解析 `.desktop` 文件的 `Icon=` 字段精确定位。
 2. **本地未安装工具**：
    - 优先从软件官网、官方 Press/Brand Kit 或 `Simple Icons`（开源品牌 SVG 库）获取真实官方图标，存入 `assets/icons/`。
    - **严禁**使用 AI 随手画的仿制图标或无关通用图标替代。
@@ -117,6 +119,19 @@ export interface PiPConfig {
 
 ### 4.4 拒绝“纯大字空画面”（铁律 2）
 - 任何文字动效组件（如关键词弹入、要点卡片）都必须作为前景层叠放在**实拍 / 录屏 / 图片素材 / 视频素材**之上（可给底层素材叠加轻微暗角或毛玻璃遮罩提升文字对比度），严禁在纯黑/纯白背景上孤零零放一行大字。
+
+### 4.5 多版式素材窗口与炫酷文字解说布局（铁律 8）
+严禁全片 100% 全屏铺满素材，必须根据解说节奏与整体风格在以下版式间动态切换（同一视频至少交替使用 2～3 种版式）：
+
+| 版式标识 (`layout`) | 适用场景 | 构图与动效要点 |
+| :--- | :--- | :--- |
+| `full` | 强视觉冲击、开场定调、深度录屏特写 | 素材全屏铺满，仅在必要时刻使用 |
+| `split-left` | 边看案例/截图/视频边拆解要点（横屏高频） | 左侧约 **2/3 区域**为带圆角/柔和投影的精致素材窗口，右侧 **1/3 区域**配合炫酷文字动效（弹入要点卡片、关键词高亮、进度序号）；底层配柔和微动态背景 |
+| `split-right` | 与 `split-left` 交替使用，打破视觉疲劳 | 右侧约 **2/3 素材窗口** + 左侧 **1/3 动态文字解说** |
+| `center-stage` | 重点界面展示、核心图表/卡片讲解 | 素材窗口精致居中悬浮（占画面约 65%–75%），配微妙景深阴影与高光细边框，上下或侧边叠加动效标题与标签 |
+| `split-top`（竖屏） | 竖屏 9:16 下的窗口化解说 | 中上部素材窗口 + 下部安全区内动态文字解说卡片，避开平台底部 20% 遮挡区 |
+
+- **窗口质感要求**：所有非全屏素材窗口应具备统一设计语言（如 `borderRadius: 20px`、柔和多层阴影 `boxShadow`、`1px solid rgba(255,255,255,0.14)` 微边框），配合底层柔和动态网格/流体渐变/模糊背景，避免生硬“黑边贴图感”。
 
 ---
 
