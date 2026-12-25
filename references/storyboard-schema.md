@@ -117,6 +117,8 @@
         {
           "startSec": 6.0,
           "endSec": 9.2,
+          "style": "hand-drawn-circle",
+          "color": "#EF4444",
           "targetLine": 3,
           "box": { "x": 18, "y": 38, "w": 52, "h": 8 },
           "label": "环境自检命令"
@@ -124,6 +126,8 @@
         {
           "startSec": 9.3,
           "endSec": 12.5,
+          "style": "spotlight-dim",
+          "color": "#FACC15",
           "targetLine": 7,
           "box": { "x": 18, "y": 54, "w": 46, "h": 8 },
           "label": "检测通过输出"

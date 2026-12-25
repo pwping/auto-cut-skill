@@ -100,9 +100,89 @@ export const ZoomScreen: React.FC<{
 };
 ```
 
-### 4.2 单点高亮 & 框体互斥（铁律 4 & 5）
-- **铁律 4**：强调哪一行只高亮该行，其余行降低不透明度（如 `opacity: 0.35`）。
-- **铁律 5**：所有高亮框/标注框必须通过**严格互不重叠**的 `<Sequence from={startFrame} durationInFrames={endFrame - startFrame}>` 挂载。渲染前校验：`nextBox.startFrame >= prevBox.endFrame`，确保上一个框完全卸载后下一个才出现。
+### 4.2 素材画面本体标注 & 框体互斥（铁律 5 · 严禁漏标）
+
+**强制定位流程**：当口播讲到截图/录屏里的某个具体按钮、下拉菜单、金额或代码行时，写代码前必须先用 `read_file` 查看该截图（或用 FFmpeg 抽取该秒的录屏帧）定位目标的百分比坐标 `{ x, y, w, h }`，**绝不允许只在旁边的文字卡片里高亮而让素材画面本身光秃秃无标注**。
+
+**防偏移核心规则**：标注层 `<MediaHighlightOverlay />` **必须挂载在素材同一个 `transform: scale(...)` 容器内部**，保证录屏推近（Zoom-in）时标注死死咬住目标不跑偏。
+
+#### 5 种画面本体标注样式（按视频风格与内容自动匹配）
+
+| 样式 (`style`) | 最佳适用内容 | 视觉与动效实现要点 |
+| :--- | :--- | :--- |
+| `hand-drawn-circle` | 下拉菜单选项（如“简体中文”）、关键按钮、核心价格 | SVG 椭圆配合 `strokeDashoffset` 动画，一笔顺滑手绘圈出目标（高饱和红 `#EF4444` 或亮黄 `#FACC15`），亲和力强 |
+| `pill-capsule` | 软件设置项、UI 控件、菜单栏条目 | 亮红/亮黄圆角胶囊边框 + 轻微呼吸脉冲（`scale: 1 ↔ 1.03`）+ 可选浮动指向小胶囊标签（如 `👆 语言切换`） |
+| `spotlight-dim` | 复杂界面、满屏设置页、代码单行聚焦 | 目标框设 `boxShadow: "0 0 0 9999px rgba(17,24,39,0.52)"`，瞬间把周围压暗 50%，**只留目标区 100% 亮白聚焦** |
+| `highlighter-sweep` | 邮件正文、文章句子、文档条款、代码单行 | 半透明荧光黄/绿底条（`mixBlendMode: "multiply"`）从左到右快速横扫划重点（`width: 0% → 100%`） |
+| `magnifier-pop` | 极小字号细节、看不清的菜单文字 | 将目标区域局部裁切放大 `1.6x–2.0x` 悬浮弹出，配利落描边与偏移阴影 |
+
+#### Remotion 通用画面标注组件模板（支持互斥 `<Sequence>`）
+```tsx
+export type HighlightStyle =
+  | "hand-drawn-circle"
+  | "pill-capsule"
+  | "spotlight-dim"
+  | "highlighter-sweep"
+  | "magnifier-pop";
+
+export const MediaHighlight: React.FC<{
+  x: number; y: number; w: number; h: number; // 相对素材容器的百分比 0-100
+  styleType: HighlightStyle;
+  color?: string;
+  label?: string;
+}> = ({ x, y, w, h, styleType, color = "#EF4444", label }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const p = spring({ frame, fps, config: { damping: 15, stiffness: 160 } });
+
+  return (
+    <div style={{ position: "absolute", left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, pointerEvents: "none", zIndex: 20 }}>
+      {styleType === "pill-capsule" && (
+        <div style={{
+          width: "100%", height: "100%", borderRadius: 999,
+          border: `4px solid ${color}`,
+          backgroundColor: "rgba(250, 204, 21, 0.16)",
+          boxShadow: `0 0 0 4px rgba(239, 68, 68, 0.18)`,
+          transform: `scale(${0.88 + p * 0.12})`, opacity: p,
+        }} />
+      )}
+      {styleType === "spotlight-dim" && (
+        <div style={{
+          width: "100%", height: "100%", borderRadius: 12,
+          border: `3.5px solid #FACC15`,
+          boxShadow: "0 0 0 9999px rgba(17, 24, 39, 0.52)",
+          opacity: p,
+        }} />
+      )}
+      {styleType === "highlighter-sweep" && (
+        <div style={{
+          width: `${p * 100}%`, height: "100%", borderRadius: 6,
+          backgroundColor: "rgba(250, 204, 21, 0.45)",
+          mixBlendMode: "multiply",
+        }} />
+      )}
+      {styleType === "hand-drawn-circle" && (
+        <svg viewBox="0 0 200 80" preserveAspectRatio="none" style={{ width: "118%", height: "145%", marginLeft: "-9%", marginTop: "-22%", overflow: "visible" }}>
+          <ellipse cx="100" cy="40" rx="92" ry="32" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"
+            strokeDasharray="440" strokeDashoffset={440 * (1 - Math.min(1, p))} />
+        </svg>
+      )}
+      {label && (
+        <div style={{
+          position: "absolute", top: -40, left: "50%", transform: `translateX(-50%) scale(${p})`,
+          backgroundColor: color, color: "#FFF", fontSize: 18, fontWeight: 900,
+          padding: "4px 14px", borderRadius: 999, whiteSpace: "nowrap", border: "2px solid #111827",
+        }}>
+          {label}
+        </div>
+      )}
+    </div>
+  );
+};
+```
+
+- **互斥校验**：所有 `<MediaHighlight />` 必须通过**严格互不重叠**的 `<Sequence from={startFrame} durationInFrames={endFrame - startFrame}>` 挂载，渲染前校验 `nextBox.startFrame >= prevBox.endFrame`，确保上一个标注完全卸载后下一个才出现。
+- **同步文字列表单点高亮**：若旁边配有解说文字清单，强调哪一行只点亮该行，其余行弱化（如 `opacity: 0.35`）。
 
 ### 4.3 人物画中画（PiP）可自定义组件（铁律 6）
 ```tsx
