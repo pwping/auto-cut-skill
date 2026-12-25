@@ -120,8 +120,10 @@ auto-cut-skill/
 │   └── storyboard-schema.md               # storyboard.json 与 剪辑分镜表.md 标准模板
 └── scripts/
     ├── check_env.py                       # 阶段 0：检测 FFmpeg / Whisper / CUDA / Node.js 环境
-    ├── rough_cut.py                       # 阶段 1：带呼吸感留白、防爆音、-14 LUFS 与版本递增的口播精剪脚本
-    └── extract_srt.py                     # 阶段 2：Whisper 简体中文精准字幕提取与智能断句脚本
+    ├── rough_cut.py                       # 阶段 1：非对称留白、防爆音、智能按需提亮/降噪与版本递增精剪脚本
+    ├── extract_srt.py                     # 阶段 2：Whisper 简体中文精准字幕提取与智能断句脚本
+    ├── locate_frames.py                   # 阶段 3：抽取带 0-100% 坐标标尺网格的录屏/截图定位图
+    └── validate_storyboard.py             # 阶段 3：渲染前硬卡点强校验（防漏标、防框体重叠、防单一版式）
 ```
 
 ---
