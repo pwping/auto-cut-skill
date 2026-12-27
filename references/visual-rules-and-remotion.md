@@ -1,6 +1,6 @@
-# 阶段 3：视觉编排规范与 Remotion 渲染指南
+# 第 3～4 步：视觉编排规范与 Remotion 渲染指南
 
-本文件作为 `SKILL.md` 阶段 3 的技术参考，确保最终成片严格落实**八条剪辑铁律**、数据驱动架构与画幅安全区规范。
+本文件作为 `SKILL.md` 第 3 步（10 秒样片选风格）与第 4 步（正式渲染成片）的技术参考，确保最终成片严格落实**八条剪辑铁律**、数据驱动架构与画幅安全区规范。
 
 ---
 
@@ -39,7 +39,7 @@
   1. 先用 `read_file` 查看 `motion-preset/preview-frames/` 中的视觉基准快照，校准留白、光影与卡片密度；
   2. 将 `motion-preset/components/` 拷贝进 `.remotion-work/src/preset/`，读取 `motion-preset.json` 的 `catalog` 列表，直接 `import` 导出的主题壳、素材窗口载体、字幕、标注、动效与已有版式组件，仅替换新视频的 `storyboard.json`、新字幕、新关键词与新素材；新视频独有的新信息图形态则复用 `tokens` 与动效原语同风格延展；
   3. 拷贝 `motion-preset/assets/` 中的字体/BGM/自定义 SFX 资产；
-  4. 生成阶段 3A 预览页时直接传入 `--motion-preset <预设目录>`，自动加载 `ref-subtitle.json` 与参考 BGM（含初始音量）。
+  4. 生成第 3 步预览页时直接传入 `--motion-preset <预设目录>`，自动加载 `ref-subtitle.json` 与参考 BGM（含初始音量）。
 - **其他自定义动效库接入**：
   - **Remotion / React 组件库（`.tsx/.ts`）**：直接导入其封装好的标题卡片、转场、高亮框或弹字组件。
   - **Lottie 动效（`.json`）**：在 Remotion 中通过 `@remotion/lottie` 按字幕时间戳精准驱动播放。
@@ -177,7 +177,7 @@ export interface PiPConfig {
 - 默认优先清爽明快浅色系；若题材本身强契合深色（如代码终端演示、游戏/影视/硬件评测）或用户显式要求暗黑风，允许提供 1 套高质感深色方案；**一律禁止廉价荧光蓝紫 AI 模板**。
 - **代码级防换皮硬约束 + 全片一致**：开场与实证场景必须拆分为 3 个独立布局组件（去色成黑白线框图仍一眼可辨）；用户选定后，**10 秒之后的全片中后段场景也必须延续该套风格的构图语法与动态质感，严禁前 10 秒精装、10 秒后退化成换皮模板**。
 - **画面饱满与持续动态**：主舞台禁止上下大片留白挤成干瘪横条，每个镜头进场后必须包含克制的持续呼吸动态（底纹/光晕微移、流光、波纹/波形、镜头微推等），杜绝进场即定格的 PPT 感。
-- **发预览前与成片后双阶段强制自动抽帧自检**：使用 `scripts/check_render_frames.py` 分别在 3A 样片与 3B 全片渲染后批量抽帧并用 `read_file` 逐帧亲眼验收，不合格原地返工重渲并透明汇报自查次数与修复清单。
+- **发预览前与成片后双阶段强制自动抽帧自检**：使用 `scripts/check_render_frames.py` 分别在第 3 步样片与第 4 步全片渲染后批量抽帧并用 `read_file` 逐帧亲眼验收，不合格原地返工重渲并透明汇报自查次数与修复清单。
 
 3 套方案必须在以下 **4 个维度** 真正拉开肉眼可辨的差异：
 1. **空间构图与视觉重心不同**：三套方案的画面分区比例、主次留白与视线动线不能雷同；
@@ -192,8 +192,8 @@ export interface PiPConfig {
 3. **`clean-outline`（无框描边）**：透明无底框不挡画面 + 粗体白字 + 深色利落描边与投影，现代网感强。
 4. **`editorial-bar`（编辑部亮条）**：米白半透明磨砂底条（`rgba(250,247,240,0.95)`）+ 深墨粗字 + 左侧强调色竖条（`7px`）与柔和阴影，高级杂志质感。
 
-#### 3) 阶段 3A 前 10 秒渲染与 HTML 生成命令
-Remotion 入口组件接收解耦 Props：`{ themeId, subtitleStyleId, hideSubtitle, highlightKeywords, storyboard, subtitles }`。阶段 3A 按实际帧率仅渲染前 10 秒（例如 `fps=30` 用 `--frames=0-299`，`fps=60` 用 `--frames=0-599`）且置 `hideSubtitle: true`：
+#### 3) 第 3 步前 10 秒渲染与 HTML 生成命令
+Remotion 入口组件接收解耦 Props：`{ themeId, subtitleStyleId, hideSubtitle, highlightKeywords, storyboard, subtitles }`。第 3 步按实际帧率仅渲染前 10 秒（例如 `fps=30` 用 `--frames=0-299`，`fps=60` 用 `--frames=0-599`）且置 `hideSubtitle: true`：
 ```bash
 # 按实际 fps 渲染前 10 秒样片（以 30fps 为例，60fps 则为 0-599）
 npx remotion render src/index.ts MainVideo preview-style-1.mp4 --frames=0-299 --props=props-1.json --codec=h264 --pixel-format=yuv420p
@@ -215,7 +215,7 @@ python scripts/build_preview_html.py \
   --duration 10 \
   --output 风格与字幕预览.html
 ```
-用户选定后，阶段 3B 将 `preview_selection.json` 的配置写入 `props-final.json`（`hideSubtitle: false`）渲染完整全片！
+用户选定后，第 4 步将 `preview_selection.json` 的配置写入 `props-final.json`（`hideSubtitle: false`）渲染完整全片！
 
 - **常见高阶 Remotion 信息图组件方向**（按全品类口播语义自由创意组合，用 `spring` 驱动交错入场，不限于以下示例）：
   1. **数据与趋势**：动态柱状图 / 折线图 / 进度条 / 大数字跳动与划价冲击卡。

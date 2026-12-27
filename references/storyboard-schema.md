@@ -16,6 +16,11 @@
   "fps": 30,
   "durationSec": 12.8,
   "highlightKeywords": ["FFmpeg", "Whisper", "环境自检"],
+  "userConfirmed": {
+    "roughCutConfirmed": true,
+    "subtitleConfirmed": true,
+    "previewConfirmed": false
+  },
   "userOverrides": {
     "notes": "记录用户在本次提示词中显式指定的覆盖项，必须同步落位到顶层 aspectRatio / width / height / fps / pip 字段（validate_storyboard.py 自动核验）",
     "aspectRatio": null,
@@ -159,7 +164,7 @@
 
 - **画幅与帧率**：横屏 16:9（1920×1080 @ 30fps，帧率匹配原片）
 - **人物画中画**：开启（右上角 · 正方形 `220×220px`）
-- **最终确认风格与字幕**：视觉风格 `style-1` + 字幕样式 `capsule-dark` + BGM（经阶段 3A `风格与字幕预览.html` 确认）
+- **最终确认风格与字幕**：视觉风格 `style-1` + 字幕样式 `capsule-dark` + BGM（经第 3 步 `风格与字幕预览.html` 确认）
 - **用户本次自定义覆盖项**：无（若用户指定了竖屏、圆形头像、放左下角等，必须在此显式列出并生效）
 - **用户动效库**：无（若提供了动效库，标明路径与主要复用的组件/动效类型）
 - **参考视频风格**：无（若有参考视频，注明以哪些指定维度为主、其余动效为辅；仅学风格，绝不挪用原片画面）
@@ -198,7 +203,7 @@
 
 ## `motion-preset/` 完整沉淀包规范（零风格写死 · 开箱 1:1 复刻 · 自动递增防覆盖）
 
-阶段 3B 全片渲染并抽帧验收通过后（无论用户选了参考复刻还是 AI 原创），必须在当前工作目录自动生成独立的 **`motion-preset/`** 目录（若已存在则自动递增为 **`motion-preset-1/`**、**`motion-preset-2/`**……**严禁修改或覆盖用户原有动效库**），并通过 `python scripts/validate_motion_preset.py --preset-dir <目录> --node-modules .remotion-work/node_modules` 强校验。
+第 4 步全片渲染并抽帧验收通过后（无论用户选了参考复刻还是 AI 原创），必须在当前工作目录自动生成独立的 **`motion-preset/`** 目录（若已存在则自动递增为 **`motion-preset-1/`**、**`motion-preset-2/`**……**严禁修改或覆盖用户原有动效库**），并通过 `python scripts/validate_motion_preset.py --preset-dir <目录> --node-modules .remotion-work/node_modules` 强校验。
 
 ### 标准目录结构（只固定协议，绝不写死具体风格与组件名——本片实际用了啥就沉啥）
 
@@ -216,7 +221,7 @@ motion-preset/
     └── <按本片实际自由命名的参数化组件>.tsx
 ```
 
-### 1. `ref-subtitle.json` 示例（直连阶段 3A 预览页）
+### 1. `ref-subtitle.json` 示例（直连第 3 步预览页）
 
 ```json
 {
