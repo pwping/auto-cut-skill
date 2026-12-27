@@ -8,21 +8,30 @@ venv/
 node_modules/
 .remotion-work/
 .ref-frames/
+.locate-grid/
+.render-check/
 out/
 
-# 媒体与工作产物（避免误提交大视频文件）
+# 媒体与工作产物（避免误提交根目录临时大视频文件；显式保留 Skill 内置 assets/ 目录可推送）
 *.mp4
 *.mov
 *.mkv
 *.avi
-*.mp3
 *.wav
 *.m4a
 *.srt
+!assets/
+!assets/**
 keep_segments.json
 storyboard.json
+preview_styles.json
+preview_selection.json
 剪辑分镜表.md
-assets/
+参考视频风格分析.md
+风格与字幕预览.html
+motion/
+motion-preset*/
+workspace-run/
 
 # OS
 .DS_Store

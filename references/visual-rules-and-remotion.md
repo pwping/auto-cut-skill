@@ -1,18 +1,31 @@
 # 阶段 3：视觉编排规范与 Remotion 渲染指南
 
-本文件作为 `SKILL.md` 阶段 3 的技术参考，确保最终成片严格落实七条剪辑铁律与画幅安全区规范。
+本文件作为 `SKILL.md` 阶段 3 的技术参考，确保最终成片严格落实**八条剪辑铁律**、数据驱动架构与画幅安全区规范。
 
 ---
 
-## 1. 画幅与安全区规范
+## 1. 画幅、帧率与安全区规范
 
-| 参数 | 横屏模式（默认 16:9） | 竖屏模式（用户指定 9:16） |
-| :--- | :--- | :--- |
-| 分辨率 / 帧率 | `1920 × 1080` @ `30fps` | `1080 × 1920` @ `30fps` |
-| 平台遮挡避让 | 四周保留 `60px` 边距 | **底部 20%（`384px`）与右侧 15%（`162px`）禁止放字幕与核心信息** |
-| 字幕基准位置 | 底部向上 `72px`～`100px` 居中 | 底部向上 `410px`～`470px` 居中（避开标题栏） |
-| 默认人物 PiP | 右上角正方形 `220×220px`（`top: 40, right: 40`） | 右上角正方形 `220×220px`（`top: 120, right: 48`，避开顶部状态栏与中下部交互栏） |
-| 中文字体栈 | `"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif` | 同左 |
+| 参数 | 横屏模式（默认 16:9） | 竖屏模式（用户指定 9:16） | 其他画幅（1:1 / 3:4 / 4:3 等） |
+| :--- | :--- | :--- | :--- |
+| 分辨率 | `1920 × 1080` | `1080 × 1920` | 按用户要求动态写入 `storyboard.json` |
+| 帧率 (`fps`) | **优先匹配原视频帧率**（如 25/30/60fps；无法探测时默认 `30fps`） | 同左 | 同左 |
+| 平台遮挡避让 | 四周保留约 `3.2%`～`5.5%` 边距 | **底部 20%（`384px`）与右侧 15%（`162px`）禁止放字幕与核心信息** | 由 `getSafeAreaPadding` 自适应 |
+| 字幕基准位置 | 底部向上 `5.5%`（1080p 约 `60px`）居中 | 底部向上 `22%`（1920p 约 `422px`）居中（避开标题栏） | 竖向 `22%`，横向/方形 `5.5%` |
+| 默认人物 PiP | 右上角正方形 `220×220px`（`top: 42, right: 42`） | 右上角正方形 `220×220px`（`top: 120, right: 48`） | 均由 `storyboard.json` 的 `pip` 配置动态驱动 |
+| 中文字体栈 | `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif`（可按风格叠加衬线/粗黑/等宽字体） | 同左 | 同左 |
+
+> **统一原则**：以上基准位置与尺寸已在 `scripts/build_preview_html.py` 与 `templates/remotion-starter/` 中 1:1 保持同步，确保 HTML 预览与 Remotion 成片所见即所得。
+
+---
+
+## 1.5 通用动效铁律：「舞台先铺底，焦点随口走」（铁律 8 · 适用于一切题材与风格）
+
+严防“为了卡时间戳把未讲到的元素隐藏，导致画面前几秒大片空白”的死板 PPT 病：
+
+1. **构图先行（0.5 秒内铺底就位）**：只要提前出现不会破坏悬念，决定当前场景视觉平衡的主体元素应在开场瞬间全部就位，未讲到的部分先保持低调静默态（降低存在感），让画面从第一帧起就饱满平衡。
+2. **焦点随口走（说到谁，动效点活谁）**：当时间轴精确进入某一项对应的字幕时间戳时，结合当前整体风格自主设计聚焦与引导动效把视线牵引过去，讲完后柔和退回稳态，让画面始终有主次与呼吸感。
+3. **仅悬念/反转或局部指向标注才卡点弹出**：只有提前出现会“剧透”或干扰视线的元素，才严格卡在口播说出的那一帧弹出。
 
 ---
 
@@ -20,12 +33,18 @@
 
 当用户同时或分别提供了**动效库**与**参考视频**时，严格遵循：**用户显式指令 > 参考视频中用户指定的维度 > 用户动效库 > 默认动效设计**。
 
-### 2.1 用户动效库接入与复用
-若工作目录或用户指定路径下存在动效库，优先直接复用其中的资产：
-- **Remotion / React 组件库（`.tsx/.ts`）**：直接导入其封装好的标题卡片、转场、高亮框或弹字组件。
-- **Lottie 动效（`.json`）**：在 Remotion 中通过 `@remotion/lottie` 按字幕时间戳精准驱动播放。
-- **带透明通道的动效视频/序列（`.webm` / ProRes 4444 `.mov` / PNG 序列）**：直接叠层合成；若为黑底/绿幕叠加素材，在 Remotion 中使用 `mixBlendMode: 'screen'` 或先用 FFmpeg 抠像后叠层。
-- **轻音效包（`.mp3/.wav`）**：在转场、弹字或官方图标出现帧同步挂载 `<Audio>`。
+### 2.1 用户动效库与 `motion-preset` 沉淀包复刻接入（代码级复用，禁止盲猜重写）
+若工作目录或用户指定路径下存在 **`motion-preset/`**（含 `motion-preset.json`）或自定义动效库，按以下流程实现 1:1 复刻（原目录严格只读）：
+- **`motion-preset/` 标准风格包复刻**：
+  1. 先用 `read_file` 查看 `motion-preset/preview-frames/` 中的视觉基准快照，校准留白、光影与卡片密度；
+  2. 将 `motion-preset/components/` 拷贝进 `.remotion-work/src/preset/`，读取 `motion-preset.json` 的 `catalog` 列表，直接 `import` 导出的主题壳、素材窗口载体、字幕、标注、动效与已有版式组件，仅替换新视频的 `storyboard.json`、新字幕、新关键词与新素材；新视频独有的新信息图形态则复用 `tokens` 与动效原语同风格延展；
+  3. 拷贝 `motion-preset/assets/` 中的字体/BGM/自定义 SFX 资产；
+  4. 生成阶段 3A 预览页时直接传入 `--motion-preset <预设目录>`，自动加载 `ref-subtitle.json` 与参考 BGM（含初始音量）。
+- **其他自定义动效库接入**：
+  - **Remotion / React 组件库（`.tsx/.ts`）**：直接导入其封装好的标题卡片、转场、高亮框或弹字组件。
+  - **Lottie 动效（`.json`）**：在 Remotion 中通过 `@remotion/lottie` 按字幕时间戳精准驱动播放。
+  - **带透明通道的动效视频/序列（`.webm` / ProRes 4444 `.mov` / PNG 序列）**：直接叠层合成；若为黑底/绿幕叠加素材，在 Remotion 中使用 `mixBlendMode: 'screen'` 或先用 FFmpeg 抠像后叠层。
+  - **轻音效包（`.mp3/.wav`）**：在转场、弹字或官方图标出现帧同步挂载 `<Audio>`。
 
 ### 2.2 参考视频风格拆解（若用户提供参考视频）
 当用户指定参考视频时，先将其与“可用素材”隔离（**绝不挪用参考视频原画面**），再按以下流程提取风格参数写入 `storyboard.json` 的 `referenceStyle`：
@@ -43,18 +62,19 @@
      ffmpeg -y -ss <T-0.2> -t 0.8 -i <参考视频> -vf "fps=10,scale=640:-1,tile=4x2" -frames:v 1 -update 1 .ref-frames/motion_strip_1.jpg
      ```
 2. **六维度风格映射表**（用户指定哪些维度就只覆盖哪些；未指定则全量拆解）：
-   - **动效与转场**：映射到 Remotion `spring` 阻尼/刚度、元素入场方式（弹入/上滑/打字机）、转场类型及标注框样式（荧光笔/发光框/聚光灯暗化）。
+   - **动效与转场**：忠实识别并复刻参考视频的实际动画风格（映射到 Remotion `spring` 阻尼/刚度、元素入场与转场方式）以及所有画面标注方式，不设样式限制。
    - **剪辑节奏**：统计平均切镜间隔（秒），指导分镜拆分的画面切换频率与开头黄金 3 秒设计。
    - **配色与质感**：提取主色、强调色、背景暗角、毛玻璃/卡片圆角与阴影参数。
    - **字体与字幕样式**：提取字重、颜色、描边/阴影/底条与关键词变色放大规则。
    - **构图与人物布局**：参考人物画中画位置、边框样式或分屏比例（若用户另有显式头像指令，仍以用户显式指令为准）。
    - **音频与轻音效**：参考 BGM 风格克制程度，以及弹字/转场是否叠加轻音效（SFX）。
+3. **同步输出人类可读表格**：拆解完毕后，必须按 `references/storyboard-schema.md` 中的模板在当前工作目录生成 **`参考视频风格分析.md`**，用大白话表格把上述 6 个维度的识别结果、采用状态与本片应用方案清晰展示给用户。
 
 ---
 
 ## 3. 真实官方图标与无版权素材获取规范
 
-### 真实官方图标（铁律 1）
+### 真实官方图标（铁律 3）
 1. **本地已安装工具优先（全平台支持）**：
    - **Windows**：检索 `C:\Program Files\`、`C:\Program Files (x86)\`、`%LOCALAPPDATA%\Programs\` 及开始菜单快捷方式指向目录，提取官方 `.png` / `.svg` / `.ico` 图标（若为 `.ico` 可用 Python `Pillow` 转为高清 `.png`，必要时可从 `.exe` 资源提取高分图标）。
    - **macOS**：检索 `/Applications/<App>.app/Contents/Resources/`、`~/Applications/` 与 `/System/Applications/`（可查 `Info.plist` 的 `CFBundleIconFile` 字段），提取官方 `.icns` / `.png` / `.svg`（`.icns` 可直接用系统自带命令 `sips -s format png <icon.icns> --out <out.png>` 转为高清 `.png`）。
@@ -63,17 +83,23 @@
    - 优先从软件官网、官方 Press/Brand Kit 或 `Simple Icons`（开源品牌 SVG 库）获取真实官方图标，存入 `assets/icons/`。
    - **严禁**使用 AI 随手画的仿制图标或无关通用图标替代。
 
-### 无版权争议素材（克制按需使用，严禁土味拼图）
+### 无版权争议素材（铁律 2 · 克制按需使用，严禁土味拼图）
 - **核心原则：优先用 Remotion 信息图动效表达概念、数据、对比、清单和结论，不要为了“填满画面”去乱贴无关网图**（严禁贴 3D 大字 AI、绿光键盘挂铁锁、地球夜景、机房服务器、咖啡配日历等过时营销号图库照）。
 - 仅当口播明确涉及真实实景/人物/新闻场景时，才从 Pexels、Pixabay、Unsplash、Wikimedia Commons 精选高审美无版权商用素材存入 `assets/stock/`，严禁下载带水印图片。
 
 ---
 
-## 4. Remotion 核心组件实现模式
+## 4. Remotion 数据驱动架构与核心组件规范
 
-在工作目录的临时渲染子目录（如 `.remotion-work/`）初始化 Remotion 工程后，按以下组件模式落实剪辑铁律：
+在工作目录的临时渲染子目录（`.remotion-work/`）初始化工程时，**必须优先复用本 Skill 内置的数据驱动模板 `templates/remotion-starter/`**，严禁手写写死分辨率、帧率、总帧数或重复编写容易出错的基础组件：
 
-### 4.1 录屏一上来即推近操作处（铁律 3）
+- `templates/remotion-starter/src/Root.tsx`：通过 `calculateMetadata` 从 `storyboard.json` 动态计算 `width`、`height`、`fps` 和 `durationInFrames`。
+- `templates/remotion-starter/src/utils/timing.ts`：提供 `secToFrameRange(startSec, endSec, fps)` 精确无缝计算每个 `<Sequence>` 的 `from` 与 `durationInFrames`（使用 `Math.round(end * fps) - Math.round(start * fps)` 彻底消灭 1 帧闪烁/重叠），以及 `getSafeAreaPadding` 自动计算横竖屏安全区。
+- `templates/remotion-starter/src/components/SubtitleBar.tsx`：与 `build_preview_html.py` 的 4 款字幕样式 1:1 对齐，支持动态传入 `keywords`、自动适配横竖屏位置与字号、允许自动换行绝不 `nowrap` 溢出。
+- `templates/remotion-starter/src/components/SpeakerPiP.tsx`：完整实现 `PiPConfig`（四角位置、三种形状、自定义尺寸与安全区避让）。
+- `templates/remotion-starter/src/components/MediaHighlight.tsx`：内置 3 种默认发光标注样式，支持上沿 `y < 14%` 自动切 `bottom` 防裁切。
+
+### 4.1 录屏一上来即推近操作处（铁律 4）
 切入录屏的前 10–15 帧内平滑推近到目标操作焦点 `(focusX%, focusY%)`：
 
 ```tsx
@@ -109,91 +135,30 @@ export const ZoomScreen: React.FC<{
 
 ### 4.2 素材画面本体标注 & 框体互斥（铁律 5 · 严禁漏标）
 
-**强制定位流程**：当口播讲到截图/录屏里的某个具体按钮、下拉菜单、金额或代码行时，写代码前必须先用 `read_file` 查看该截图（或用 FFmpeg 抽取该秒的录屏帧）定位目标的百分比坐标 `{ x, y, w, h }`，**绝不允许只在旁边的文字卡片里高亮而让素材画面本身光秃秃无标注**。
+**强制定位流程**：当口播讲到截图/录屏里的某个具体按钮、下拉菜单、金额或代码行时，写代码前必须先运行 `scripts/locate_frames.py` 并用 `read_file` 查看网格定位图，读出目标百分比坐标 `{ x, y, w, h }`，**绝不允许只在旁边的文字卡片里高亮而让素材画面本身光秃秃无标注**（若纯属氛围/全览图确实无需标注，在 `storyboard.json` 场景中显式标记 `"highlightRequired": false`）。
 
 - **防偏移核心规则**：
   1. 标注层 `<MediaHighlight />` **必须挂载在素材同一个 `transform: scale(...)` 容器内部**，保证录屏推近（Zoom-in）时标注死死咬住目标不跑偏。
   2. 同一场景内切换不同录屏片段时，每个 `<OffthreadVideo startFrom={...} />` **必须包裹在独立的 `<Sequence from={...}>` 中**，确保内部帧号归零，严禁三元切换导致 `startFrom + 当前帧` 叠加跑偏。
+  3. 标注框靠近图片顶部（`y < 14%`）时，标签自动切到框底外侧（`labelPosition="auto"` 已内置此逻辑），防止被顶栏或 `overflow: hidden` 裁切。
 
-#### 5 种画面本体标注样式（按视频风格与内容自动匹配）
+#### 默认 3 种高审美画面本体标注样式（无参考视频与动效库时优先选用）
 
-| 样式 (`style`) | 最佳适用内容 | 视觉与动效实现要点 |
+| 样式 (`style`) | 参考色板 | 视觉与动效实现要点 |
 | :--- | :--- | :--- |
-| `hand-drawn-circle` | 下拉菜单选项（如“简体中文”）、关键按钮、核心价格 | SVG 椭圆配合 `strokeDashoffset` 动画，一笔顺滑手绘圈出目标（高饱和红 `#EF4444` 或亮黄 `#FACC15`），亲和力强 |
-| `pill-capsule` | 软件设置项、UI 控件、菜单栏条目 | 亮红/亮黄圆角胶囊边框 + 轻微呼吸脉冲（`scale: 1 ↔ 1.03`）+ 可选浮动指向小胶囊标签（如 `👆 语言切换`） |
-| `spotlight-dim` | 复杂界面、满屏设置页、代码单行聚焦 | 目标框设 `boxShadow: "0 0 0 9999px rgba(17,24,39,0.52)"`，瞬间把周围压暗 50%，**只留目标区 100% 亮白聚焦** |
-| `highlighter-sweep` | 邮件正文、文章句子、文档条款、代码单行 | 半透明荧光黄/绿底条（`mixBlendMode: "multiply"`）从左到右快速横扫划重点（`width: 0% → 100%`） |
-| `magnifier-pop` | 极小字号细节、看不清的菜单文字 | 将目标区域局部裁切放大 `1.6x–2.0x` 悬浮弹出，配利落描边与偏移阴影 |
+| `popout-spotlight` | 翡翠青绿 `#34D399` | 周边柔和压暗（`rgba(17,24,39,0.34)`），目标区域微微浮起并带翡翠青绿细描边 + 柔和外发光，清透高级 |
+| `neon-glow-frame` | 科技电光蓝 `#3B82F6` | 利落圆角矩形细框 + 内外电光蓝霓虹柔光（`boxShadow`），干净克制、科技感强 |
+| `tab-glow-box` | 暖金黄 `#FACC15`（单点）/ 翡翠绿 `#34D399` vs 珊瑚橙 `#FB7185`（对比） | 细发光圆角框 + **贴边实色圆角小标签**（自动防上沿裁切），单点聚焦与左右对比都极佳 |
 
-#### Remotion 通用画面标注组件模板（支持互斥 `<Sequence>`）
-```tsx
-export type HighlightStyle =
-  | "hand-drawn-circle"
-  | "pill-capsule"
-  | "spotlight-dim"
-  | "highlighter-sweep"
-  | "magnifier-pop";
+> **全片统一与风格自适应原则**：
+> 1. **全片唯一标注样式（严禁混用）**：选定其中某一种标注样式后，**整支视频的所有画面标注必须统一使用这一种样式**（由 `validate_storyboard.py` 自动拦截）。
+> 2. **风格自适应兜底**：如果当前口播视频的整体视觉风格与上述 3 种默认标注不搭（例如复古纸张、极简国风等），可根据当前视频整体风格**当场原创设计**一种契合的标注方式，并同样全片统一使用。
 
-export const MediaHighlight: React.FC<{
-  x: number; y: number; w: number; h: number; // 相对素材容器的百分比 0-100
-  styleType: HighlightStyle;
-  color?: string;
-  label?: string;
-}> = ({ x, y, w, h, styleType, color = "#EF4444", label }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const p = spring({ frame, fps, config: { damping: 15, stiffness: 160 } });
-
-  return (
-    <div style={{ position: "absolute", left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, pointerEvents: "none", zIndex: 20 }}>
-      {styleType === "pill-capsule" && (
-        <div style={{
-          width: "100%", height: "100%", borderRadius: 999,
-          border: `4px solid ${color}`,
-          backgroundColor: "rgba(250, 204, 21, 0.16)",
-          boxShadow: `0 0 0 4px rgba(239, 68, 68, 0.18)`,
-          transform: `scale(${0.88 + p * 0.12})`, opacity: p,
-        }} />
-      )}
-      {styleType === "spotlight-dim" && (
-        <div style={{
-          width: "100%", height: "100%", borderRadius: 12,
-          border: `3.5px solid #FACC15`,
-          boxShadow: "0 0 0 9999px rgba(17, 24, 39, 0.52)",
-          opacity: p,
-        }} />
-      )}
-      {styleType === "highlighter-sweep" && (
-        <div style={{
-          width: `${p * 100}%`, height: "100%", borderRadius: 6,
-          backgroundColor: "rgba(250, 204, 21, 0.45)",
-          mixBlendMode: "multiply",
-        }} />
-      )}
-      {styleType === "hand-drawn-circle" && (
-        <svg viewBox="0 0 200 80" preserveAspectRatio="none" style={{ width: "118%", height: "145%", marginLeft: "-9%", marginTop: "-22%", overflow: "visible" }}>
-          <ellipse cx="100" cy="40" rx="92" ry="32" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"
-            strokeDasharray="440" strokeDashoffset={440 * (1 - Math.min(1, p))} />
-        </svg>
-      )}
-      {label && (
-        <div style={{
-          position: "absolute", top: -40, left: "50%", transform: `translateX(-50%) scale(${p})`,
-          backgroundColor: color, color: "#FFF", fontSize: 18, fontWeight: 900,
-          padding: "4px 14px", borderRadius: 999, whiteSpace: "nowrap", border: "2px solid #111827",
-        }}>
-          {label}
-        </div>
-      )}
-    </div>
-  );
-};
-```
-
-- **互斥校验**：所有 `<MediaHighlight />` 必须通过**严格互不重叠**的 `<Sequence from={startFrame} durationInFrames={endFrame - startFrame}>` 挂载，渲染前校验 `nextBox.startFrame >= prevBox.endFrame`，确保上一个标注完全卸载后下一个才出现。
+- **互斥校验**：所有 `<MediaHighlight />` 必须通过**严格互不重叠**的 `<Sequence from={from} durationInFrames={durationInFrames}>` 挂载，渲染前由 `validate_storyboard.py` 校验 `nextBox.startSec >= prevBox.endSec`。
 - **同步文字列表单点高亮**：若旁边配有解说文字清单，强调哪一行只点亮该行，其余行弱化（如 `opacity: 0.35`）。
 
 ### 4.3 人物画中画（PiP）可自定义组件（铁律 6）
+直接使用 `templates/remotion-starter/src/components/SpeakerPiP.tsx`，完整支持以下 `PiPConfig`：
 ```tsx
 export interface PiPConfig {
   enabled: boolean;                                      // 纯口播为 false，出镜默认 true
@@ -202,53 +167,109 @@ export interface PiPConfig {
   size: number;                                          // 默认 220
 }
 ```
-- `borderRadius` 映射：`square -> 8px`（硬朗微倒角）或 `0px`，`rounded -> 24px`，`circle -> 50%`。
-- 当用户在提示词里明确要求（如“头像放左下角圆形”或“不要头像”）时，直接覆写 `PiPConfig`。
+- `borderRadius` 映射：`square -> 10px`，`rounded -> 24px`，`circle -> 50%`。
+- 当用户在提示词里明确要求（如“头像放左下角圆形”或“不要头像”）时，直接覆写 `storyboard.json` 中的 `pip` 对象（并由 `validate_storyboard.py` 核验落位）。
 
-### 4.4 默认清爽视觉体系与现代信息图组件库（铁律 1 & 2）
-**严禁默认使用“深黑底 + 荧光蓝紫渐变”的暗沉 AI 模板**。除非用户或参考视频明确指定暗黑风，默认采用 **明亮编辑部 / 新粗野波普风（Editorial Neo-Brutalism）** 或 **清透 Bento 浅色风**：
-- **画布底色**：温暖米白 `#FAF6EE` 或清透浅灰白 `#F8FAFC`（可叠极淡点阵/细网格纹理），与真人居家口播头像融为一体。
-- **高对比功能色板**：品牌蓝 `#2563EB`、冲击黄 `#FACC15`、警示红 `#EF4444`、安全绿 `#22C55E`、深墨字色 `#111827`。
-- **卡片质感**：清晰圆角（`16px–20px`）+ `2.5px solid #111827` 利落描边 + 偏移硬阴影（`6px 6px 0 #111827`）或干净多层柔光阴影；**左上角常驻顶部章节进度条**（如 `01 突发事件` → `02 核心原因`），底部采用高对比**黑底白字圆角胶囊字幕**。
-- **必配的高级 Remotion 信息图组件类型**（随口播语义灵活选用，用 `spring` 驱动交错入场）：
-  1. `BarChartCard`：动态增长柱状图/趋势图（讲能力提升、数据增长）。
-  2. `PriceImpactCard`：超大字号数字/价格卡 + 动态红线划除原价（讲折扣、金额、核心数据）。
-  3. `VsCompareCard`：左右红/绿双栏 VS 对比卡（讲产品/方案优劣对比）。
-  4. `GridMatrixCard`：2～4 列并列图标/地区/平台卡片矩阵（讲波及范围、多工具介绍）。
-  5. `StepChecklistCard`：逐条解锁的高亮规则/原因清单（讲到哪条点亮哪条，未讲到的保持暗灰占位）。
-  6. `EvidenceWindowCard`：将用户提供的真实截图/邮件/录屏包装成带 macOS 三色顶栏的精致窗口，并支持局部推近与荧光标注。
+### 4.4 自适应 3 选 1 视觉风格、4 款默认字幕样式与 10 秒 HTML 预览渲染（铁律 1 & 2）
+
+#### 1) 严禁写死风格、拒绝廉价 AI 模板、严禁换皮敷衍
+先读 `口播字幕文件.srt` 判断解说方向、情绪与受众，**每次都从当前题材从零构思 3 套独立视觉组件**：
+- 默认优先清爽明快浅色系；若题材本身强契合深色（如代码终端演示、游戏/影视/硬件评测）或用户显式要求暗黑风，允许提供 1 套高质感深色方案；**一律禁止廉价荧光蓝紫 AI 模板**。
+- **代码级防换皮硬约束 + 全片一致**：开场与实证场景必须拆分为 3 个独立布局组件（去色成黑白线框图仍一眼可辨）；用户选定后，**10 秒之后的全片中后段场景也必须延续该套风格的构图语法与动态质感，严禁前 10 秒精装、10 秒后退化成换皮模板**。
+- **画面饱满与持续动态**：主舞台禁止上下大片留白挤成干瘪横条，每个镜头进场后必须包含克制的持续呼吸动态（底纹/光晕微移、流光、波纹/波形、镜头微推等），杜绝进场即定格的 PPT 感。
+- **发预览前与成片后双阶段强制自动抽帧自检**：使用 `scripts/check_render_frames.py` 分别在 3A 样片与 3B 全片渲染后批量抽帧并用 `read_file` 逐帧亲眼验收，不合格原地返工重渲并透明汇报自查次数与修复清单。
+
+3 套方案必须在以下 **4 个维度** 真正拉开肉眼可辨的差异：
+1. **空间构图与视觉重心不同**：三套方案的画面分区比例、主次留白与视线动线不能雷同；
+2. **信息表达与文字动效机制不同**：每套方案独立设计文字出场、重点强调与数据/观点呈现的动效语言；
+3. **动画节奏与物理缓动气质不同**：三套方案在运动速度、弹性张力与镜头转场手感上呈现截然不同的节奏性格；
+4. **素材载体包装与材质肌理不同**：画布底纹、边界质感、光影层次与真实素材的封装形态各自成体系。
+
+#### 2) 默认 4 款高颜值字幕样式（`build_preview_html.py` 与 `SubtitleBar.tsx` 1:1 一致；默认去行尾标点）
+若用户未指定字幕样式且无参考视频/动效库，同步提供以下 4 款供挑选：
+1. **`capsule-dark`（深色胶囊）**：`rgba(17,24,39,0.94)` 全圆角胶囊（`borderRadius: 999`）+ 粗体白字，通用百搭。
+2. **`keyword-highlight`（关键词高亮）**：深墨圆角底框（`borderRadius: 16` + 微金描边）+ 自动将英文、数字与当前视频动态传入的 `highlightKeywords` 以亮黄 `#FACC15` 加粗放大强调。
+3. **`clean-outline`（无框描边）**：透明无底框不挡画面 + 粗体白字 + 深色利落描边与投影，现代网感强。
+4. **`editorial-bar`（编辑部亮条）**：米白半透明磨砂底条（`rgba(250,247,240,0.95)`）+ 深墨粗字 + 左侧强调色竖条（`7px`）与柔和阴影，高级杂志质感。
+
+#### 3) 阶段 3A 前 10 秒渲染与 HTML 生成命令
+Remotion 入口组件接收解耦 Props：`{ themeId, subtitleStyleId, hideSubtitle, highlightKeywords, storyboard, subtitles }`。阶段 3A 按实际帧率仅渲染前 10 秒（例如 `fps=30` 用 `--frames=0-299`，`fps=60` 用 `--frames=0-599`）且置 `hideSubtitle: true`：
+```bash
+# 按实际 fps 渲染前 10 秒样片（以 30fps 为例，60fps 则为 0-599）
+npx remotion render src/index.ts MainVideo preview-style-1.mp4 --frames=0-299 --props=props-1.json --codec=h264 --pixel-format=yuv420p
+npx remotion render src/index.ts MainVideo preview-style-2.mp4 --frames=0-299 --props=props-2.json --codec=h264 --pixel-format=yuv420p
+npx remotion render src/index.ts MainVideo preview-style-3.mp4 --frames=0-299 --props=props-3.json --codec=h264 --pixel-format=yuv420p
+
+# 自动抽帧自检 3 条样片
+python scripts/check_render_frames.py --video preview-style-1.mp4 --storyboard storyboard.json --prefix s1 --out-dir .render-check
+python scripts/check_render_frames.py --video preview-style-2.mp4 --storyboard storyboard.json --prefix s2 --out-dir .render-check
+python scripts/check_render_frames.py --video preview-style-3.mp4 --storyboard storyboard.json --prefix s3 --out-dir .render-check
+
+# 生成双击即开的「3 风格 × 4 字幕 × BGM」交互式预览选型页（注入当前视频专属关键词；若复刻 motion-preset 追加 --motion-preset <目录>）
+python scripts/build_preview_html.py \
+  --styles-json preview_styles.json \
+  --srt 口播字幕文件.srt \
+  --topic "<解说方向>" \
+  --aspect 16:9 \
+  --keywords "<本片关键词1,关键词2,关键词3>" \
+  --duration 10 \
+  --output 风格与字幕预览.html
+```
+用户选定后，阶段 3B 将 `preview_selection.json` 的配置写入 `props-final.json`（`hideSubtitle: false`）渲染完整全片！
+
+- **常见高阶 Remotion 信息图组件方向**（按全品类口播语义自由创意组合，用 `spring` 驱动交错入场，不限于以下示例）：
+  1. **数据与趋势**：动态柱状图 / 折线图 / 进度条 / 大数字跳动与划价冲击卡。
+  2. **对比与评测**：双栏/多栏撞色 VS 对比卡、参数对比表。
+  3. **时间线与流程**：动态时间轴、步骤流程图、因果节点连线。
+  4. **清单与矩阵**：2～4 列并列图标/标签矩阵、逐条解锁高亮清单、思维导图。
+  5. **金句、故事与互动**：杂志感引用金句卡、聊天气泡还原、评论区投票/互动卡片。
+  6. **真实素材窗口**：将用户提供的图片、视频（含录屏）或文档素材包装成契合当前风格的精致窗口，并支持局部推近与画面标注。
 
 ### 4.5 多版式灵活编排（铁律 7）
-严禁全片套用同一套死板模板（既不许全片网图撑满，也不许机械地每屏都是左 2/3 网图 + 右 1/3 小字）。主舞台（避开右上角 PiP 头像与底部字幕区）应根据每句口播的逻辑在以下构图间自由切换：
+严禁全片套用同一套死板模板（既不许全片网图撑满，也不许机械地每屏都是左 2/3 网图 + 右 1/3 小字）。主舞台（由 `getSafeAreaPadding` 避开 PiP 头像与底部字幕区）应根据每句口播的逻辑在以下构图间自由切换：
 
 | 版式标识 (`layout`) | 适用场景 | 构图与动效要点 |
 | :--- | :--- | :--- |
 | `infographic-stage` | 概念、数据、价格、警示、清单讲解（高频主力） | 左侧/居中大主舞台渲染高视觉冲击力信息图卡片（图表、大数字、逐条解锁清单），大字号清晰易读 |
 | `vs-compare` | 两方优劣、前后对比 | 主舞台左右双栏撞色卡片 + 中间 `VS` 弹性徽章 |
 | `card-matrix` | 多地区、多工具、多平台罗列 | 2～4 张等宽卡片横向交错弹入（配真实官方图标或国别标签） |
-| `evidence-focus` | 展示用户提供的真实截图、邮件、录屏 | 精致窗口化包装 + 第一时间推近聚焦核心区域 + 右侧或上方简洁结论卡 |
+| `evidence-focus` | 展示用户提供的图片、视频（含录屏）或文档素材 | 精致窗口化包装 + 第一时间推近聚焦与画面标注：**素材已明显展现口播内容时直接居中独立展示，不画蛇添足加旁白动效**；仅在素材不足以表达全部要点时，采用**约 2/3 素材窗 + 1/3 炫酷文字动效（左右可互换）**补充解说 |
 | `full-speaker` | 开场破冰、结尾总结、评论区互动 | 切回真人全屏口播，叠加轻巧互动标签/投票卡片 |
-| `split-top`（竖屏） | 竖屏 9:16 下的信息图与素材解说 | 中上部信息图/证据窗口 + 下部安全区内高亮要点与胶囊字幕，避开底部 20% 与右侧 15% 遮挡区 |
+| `split-top`（竖屏） | 竖屏 9:16 下的信息图与素材解说 | 中上部信息图/证据窗口 + 下部安全区内高亮要点与字幕，避开底部 20% 与右侧 15% 遮挡区 |
 
 ---
 
-## 5. 默认动效音效（SFX）、BGM 闪避与通用兼容封装
+## 5. 动效音效（SFX）、BGM 闪避与通用兼容封装
 
-### 5.1 默认动效轻音效规范（未提供参考视频/动效库时生效）
-在 Remotion 中通过 `<Sequence from={triggerFrame}><Audio src={...} volume={0.18} /></Sequence>` 按精确帧对齐触发，确保**克制不抢人声（`-16dB`～`-22dB`）**、仅在重点节点出现：
-- **文字动效 / 关键词弹入**：短促清脆的 `pop` / `ding` 轻提示音。
-- **真实官方图标 / 卡片弹出**：柔和 `click` / `bubble` 音效。
-- **录屏推近 / 场景转场**：短促柔和的 `whoosh` 气流转场音。
-- **单点高亮框切换**：细腻的 `tick` / 荧光笔轻划音。
-- 音效来源优先使用本地素材或免版权商用音效（如 Freesound CC0 / Pixabay Audio），或通过 FFmpeg/Python 生成极简干净的合成提示音；若用户提示词要求“不要音效”，则全部关闭。
+### 5.1 真实卡点音效规范（优先 Remotion 官方 `@remotion/sfx`）
+在未提供参考视频或自定义音效包时，**优先安装使用 Remotion 官方 CC0 音效包 `@remotion/sfx`**（所有素材均已标准化至 `-3dB`，免费商用、质感远超临时合成滴声）：
+
+```bash
+npm install @remotion/sfx
+```
+
+```tsx
+import { whoosh, whip, pageTurn, uiSwitch, mouseClick, shutterModern, ding, vineBoom, windowsXpError } from '@remotion/sfx';
+import { Audio, Sequence } from 'remotion';
+```
+
+- **统一音量与清晰度标准**：在 `<Sequence from={triggerFrame}><Audio src={...} volume={0.35} /></Sequence>` 中，将音量控制在 **`0.28`～`0.42`（约 `-12dB`～`-16dB`）**——既保持转场与弹卡清晰抓耳的节奏爽感，又绝不会盖过 `-17 LUFS` 口播人声或听起来炸耳；**前 10 秒预览样片也必须挂上真实音效**。
+- **按画面事件精准分类型配音（严禁全片只用一个单调音效）**：
+  - **大场景转场 / 镜头推近**：`whoosh`（丝滑气流）或 `whip`（利落快切）或 `pageTurn`（纸张/文档翻页），`volume: 0.28~0.36`；
+  - **文字动效卡弹入 / 焦点切换点亮**：`uiSwitch`（现代 UI 拨动感）或 `ding`（清脆重点提示），`volume: 0.30~0.40`；
+  - **录屏点击 / 高亮框锁定**：`mouseClick`，`volume: 0.32~0.40`；
+  - **实拍截图/证据弹出定格**：`shutterModern`（现代相机快门），`volume: 0.30~0.38`；
+  - **重磅反转/惊人数字/避坑警示**（全片克制用于 1～3 处高潮点睛）：`vineBoom`（低频重击）或 `windowsXpError`（踩雷/报错提示），`volume: 0.28~0.36`。
+- 若用户明确说“不要音效”，则全部关闭。
 
 ### 5.2 BGM 闪避与通用兼容封装
 
-若需要叠加背景音乐（BGM），可在 Remotion 导出无 BGM 成片 `raw_render.mp4` 后，使用 FFmpeg 一步完成 **BGM 自动人声闪避（Sidechain Compress）+ 通用编码封装**：
+若用户在 `preview_selection.json` 中启用了 BGM，直接读取其中的 `bgm_path`（音频绝对路径）与 `bgm_volume_db`（按用户滑块自动换算的分贝值，默认 `-18dB`），在 Remotion 导出无 BGM 成片 `raw_render.mp4` 后，使用 FFmpeg 一步完成 **BGM 自动人声闪避（Sidechain Compress）+ 通用编码封装**：
 
 ```bash
-ffmpeg -y -i raw_render.mp4 -stream_loop -1 -i bgm.mp3 \
-  -filter_complex "[1:a]volume=-18dB[bgm];[bgm][0:a]sidechaincompress=threshold=0.02:ratio=6:attack=50:release=300[ducked];[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=2[aout]" \
+# 将 <BGM_PATH> 与 <BGM_VOLUME_DB> 替换为 preview_selection.json 中的 bgm_path 与 bgm_volume_db（如 -18）
+ffmpeg -y -i raw_render.mp4 -stream_loop -1 -i "<BGM_PATH>" \
+  -filter_complex "[1:a]volume=<BGM_VOLUME_DB>dB[bgm];[bgm][0:a]sidechaincompress=threshold=0.02:ratio=6:attack=50:release=300[ducked];[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=2[aout]" \
   -map 0:v -map "[aout]" \
   -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p \
   -c:a aac -b:a 192k -movflags +faststart \

@@ -2,96 +2,209 @@
 """
 阶段 3 渲染前硬卡点校验脚本
 校验项：
-1. 凡包含本地录屏/截图的场景（evidence-window / screen-recording 或 mediaPath 指向本地素材且需展示细节），
-   必须包含至少 1 条带有效 {x, y, w, h} 与 style 的画面本体标注（highlights），严禁偷懒漏标！
-2. 同一场景内所有 highlights 必须严格互斥：highlights[i].startSec >= highlights[i-1].endSec。
-3. 严禁整部视频全部场景都是单一 full 版式。
+1. 基础画幅与帧率校验（width / height / fps 合法性）
+2. userOverrides 落位校验（用户在提示词中指定的画幅/PiP 覆盖项是否真正生效写入顶层配置）
+3. 场景时间轴合法性校验（endSec > startSec、禁止场景重叠、告警时间空洞）
+4. 录屏/细节截图画面本体标注校验：默认要求至少 1 条带有效 {x, y, w, h} 与 style 的 highlights；
+   纯全览/氛围展示图若确实无需标注，可显式声明 "highlightRequired": false 放行
+5. 同一场景内所有 highlights 必须严格互斥且落在所属场景时间区间内；全片标注样式必须全局统一
+6. 严禁多场景视频全部使用单一全屏版式（full / full-speaker）
+7. 本地引用素材存在性校验（voiceoverVideo、subtitleSrt、mediaPath、bgm.path、icons[].iconPath，可用 --skip-file-check 跳过）
 """
 
 import argparse
 import json
 import sys
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List
 
-VALID_STYLES = {
-    "hand-drawn-circle",
-    "pill-capsule",
-    "spotlight-dim",
-    "highlighter-sweep",
-    "magnifier-pop",
+RECOMMENDED_STYLES = {
+    "popout-spotlight",
+    "neon-glow-frame",
+    "tab-glow-box",
 }
+
+
+def resolve_asset(base_dir: Path, raw_path: str) -> Path:
+    p = Path(raw_path)
+    return p if p.is_absolute() else (base_dir / p).resolve()
 
 
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="渲染前强校验 storyboard.json（防漏标、防框体叠加）")
+    parser = argparse.ArgumentParser(description="渲染前强校验 storyboard.json（画幅/覆盖项/防漏标/防框体重叠/素材存在性）")
     parser.add_argument("--storyboard", default="storyboard.json", help="分镜 JSON 路径")
+    parser.add_argument("--skip-file-check", action="store_true", help="跳过本地素材文件存在性检查（仅用于草稿阶段）")
     args = parser.parse_args()
 
     path = Path(args.storyboard).resolve()
     if not path.exists():
-        print(json.dumps({"ok": False, "errors": [f"找不到分镜文件：{path}"]}, ensure_ascii=False, indent=2))
+        print(json.dumps({"ok": False, "errors": [f"找不到分镜文件：{path}"], "warnings": []}, ensure_ascii=False, indent=2))
         sys.exit(1)
 
-    data = json.loads(path.read_text(encoding="utf-8"))
+    base_dir = path.parent
+    data: Dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     scenes = data.get("scenes", [])
     errors: List[str] = []
+    warnings: List[str] = []
+
+    # 1. 画幅与帧率合法性校验
+    width = data.get("width")
+    height = data.get("height")
+    fps = data.get("fps")
+    if not isinstance(width, (int, float)) or width < 320:
+        errors.append(f"画幅宽度 width 无效：{width}。")
+    if not isinstance(height, (int, float)) or height < 320:
+        errors.append(f"画幅高度 height 无效：{height}。")
+    if not isinstance(fps, (int, float)) or not (10 <= fps <= 120):
+        errors.append(f"帧率 fps 无效：{fps}（应在 10~120 之间）。")
+
+    # 2. userOverrides 落位核验（防止记录了用户需求却未覆盖到实际渲染字段）
+    overrides = data.get("userOverrides") or {}
+    pip = data.get("pip") or {}
+    if overrides.get("aspectRatio") and overrides["aspectRatio"] != data.get("aspectRatio"):
+        errors.append(
+            f"userOverrides.aspectRatio={overrides['aspectRatio']} 未落位到顶层 aspectRatio={data.get('aspectRatio')}！"
+        )
+    if overrides.get("pipEnabled") is not None and overrides["pipEnabled"] != pip.get("enabled"):
+        errors.append(
+            f"userOverrides.pipEnabled={overrides['pipEnabled']} 未落位到 pip.enabled={pip.get('enabled')}！"
+        )
+    if overrides.get("pipPosition") and overrides["pipPosition"] != pip.get("position"):
+        errors.append(
+            f"userOverrides.pipPosition={overrides['pipPosition']} 未落位到 pip.position={pip.get('position')}！"
+        )
+    if overrides.get("pipShape") and overrides["pipShape"] != pip.get("shape"):
+        errors.append(
+            f"userOverrides.pipShape={overrides['pipShape']} 未落位到 pip.shape={pip.get('shape')}！"
+        )
+
+    # 3. 顶层媒体文件存在性检查
+    if not args.skip_file_check:
+        for field in ("voiceoverVideo", "subtitleSrt"):
+            val = str(data.get(field, "") or "").strip()
+            if val and not resolve_asset(base_dir, val).exists():
+                errors.append(f"顶层字段 {field} 指向的文件不存在：{val}")
+        bgm = data.get("bgm") or {}
+        if bgm.get("enabled"):
+            bgm_path = str(bgm.get("path", "") or "").strip()
+            if not bgm_path:
+                errors.append("bgm.enabled 为 true，但 bgm.path 为空。")
+            elif not resolve_asset(base_dir, bgm_path).exists():
+                errors.append(f"BGM 文件不存在：{bgm_path}")
 
     if not scenes:
         errors.append("scenes 列表为空。")
 
+    # 4. 逐场景校验
     layouts = set()
-    for sc in scenes:
-        sid = sc.get("id", "unknown")
+    used_styles = set()
+    prev_scene_end = 0.0
+
+    for s_idx, sc in enumerate(scenes):
+        sid = sc.get("id", f"scene-{s_idx+1:02d}")
         vtype = str(sc.get("visualType", "")).lower()
         layout = str(sc.get("layout", "")).lower()
         if layout:
             layouts.add(layout)
 
-        highlights = sc.get("highlights", [])
+        sc_start = sc.get("startSec")
+        sc_end = sc.get("endSec")
+        if not isinstance(sc_start, (int, float)) or not isinstance(sc_end, (int, float)) or sc_end <= sc_start:
+            errors.append(f"场景 [{sid}] 起止时间无效：startSec={sc_start}, endSec={sc_end}。")
+            sc_start_f, sc_end_f = 0.0, 0.0
+        else:
+            sc_start_f, sc_end_f = float(sc_start), float(sc_end)
+            if s_idx > 0:
+                if sc_start_f < prev_scene_end - 0.05:
+                    errors.append(
+                        f"场景 [{sid}] (startSec={sc_start_f}) 与上一场景 (endSec={prev_scene_end}) 时间重叠！"
+                    )
+                elif sc_start_f > prev_scene_end + 0.25:
+                    warnings.append(
+                        f"场景 [{sid}] (startSec={sc_start_f}) 与上一场景 (endSec={prev_scene_end}) 之间存在 {sc_start_f - prev_scene_end:.2f}s 空洞。"
+                    )
+            prev_scene_end = max(prev_scene_end, sc_end_f)
+
+        # 素材与图标存在性
+        if not args.skip_file_check:
+            media_path = str(sc.get("mediaPath", "") or "").strip()
+            if media_path and not resolve_asset(base_dir, media_path).exists():
+                errors.append(f"场景 [{sid}] mediaPath 文件不存在：{media_path}")
+            for icon in sc.get("icons", []) or []:
+                ip = str(icon.get("iconPath", "") or "").strip()
+                if ip and not resolve_asset(base_dir, ip).exists():
+                    errors.append(f"场景 [{sid}] 图标文件不存在：{ip}")
+
+        # 画面本体标注检查（允许显式声明 highlightRequired: false 放行纯氛围/全览图）
+        highlights = sc.get("highlights", []) or []
+        highlight_required = sc.get("highlightRequired")
         is_media_demo = (
             any(k in vtype for k in ("screen", "evidence", "demo", "ui"))
             or layout == "evidence-focus"
         )
-        if is_media_demo and not highlights:
+        if is_media_demo and highlight_required is not False and not highlights:
             errors.append(
                 f"场景 [{sid}] 为录屏/截图展示（visualType={vtype}, layout={layout}），但 highlights 为空！"
-                "必须先运行 scripts/locate_frames.py 定位目标百分比坐标并添加画面本体标注。"
+                "请先运行 scripts/locate_frames.py 定位坐标并添加标注；若该图确为纯氛围全览无需标注，请显式设置 highlightRequired: false。"
             )
 
-        prev_end = -1.0
+        prev_hl_end = -1.0
         for idx, hl in enumerate(highlights):
             s = float(hl.get("startSec", -1))
             e = float(hl.get("endSec", -1))
             style = hl.get("style", "")
-            box = hl.get("box", {})
+            box = hl.get("box", {}) or {}
 
             if e <= s:
                 errors.append(f"场景 [{sid}] highlight #{idx+1} 时间无效：startSec={s}, endSec={e}。")
-            if prev_end > 0 and s < prev_end - 1e-6:
-                errors.append(
-                    f"场景 [{sid}] highlight #{idx+1} (start={s}) 与前一个标注 (end={prev_end}) 时间重叠，违反框体互斥原则！"
+            if sc_end_f > sc_start_f and (s < sc_start_f - 0.1 or e > sc_end_f + 0.1):
+                warnings.append(
+                    f"场景 [{sid}] highlight #{idx+1} ({s}~{e}s) 超出所属场景时间范围 ({sc_start_f}~{sc_end_f}s)。"
                 )
-            prev_end = max(prev_end, e)
+            if prev_hl_end > 0 and s < prev_hl_end - 1e-6:
+                errors.append(
+                    f"场景 [{sid}] highlight #{idx+1} (start={s}) 与前一个标注 (end={prev_hl_end}) 时间重叠，违反框体互斥原则！"
+                )
+            prev_hl_end = max(prev_hl_end, e)
 
-            if style not in VALID_STYLES:
+            if not isinstance(style, str) or not style.strip():
                 errors.append(
-                    f"场景 [{sid}] highlight #{idx+1} style='{style}' 无效，必须是 {sorted(VALID_STYLES)} 之一。"
+                    f"场景 [{sid}] highlight #{idx+1} 缺少 style 描述（可使用推荐样式 {sorted(RECOMMENDED_STYLES)} 或参考/原创标注样式名）。"
                 )
+            else:
+                used_styles.add(style.strip())
 
             for k in ("x", "y", "w", "h"):
                 val = box.get(k)
                 if not isinstance(val, (int, float)) or val < 0 or val > 100:
                     errors.append(f"场景 [{sid}] highlight #{idx+1} 缺少有效百分比坐标 box.{k} (0-100)。")
 
-    if len(scenes) >= 3 and layouts == {"full"}:
-        errors.append("所有场景全部为 full 版式，违反多版式窗口化原则。")
+    if len(used_styles) > 1:
+        errors.append(
+            f"全片混用了多种画面标注样式 {sorted(used_styles)}！整支视频必须全局统一只使用同一种标注样式。"
+        )
+
+    if len(scenes) >= 3 and layouts and layouts.issubset({"full", "full-speaker"}):
+        errors.append(f"所有场景全部为全屏单一版式 {sorted(layouts)}，违反多版式窗口化原则。")
 
     ok = len(errors) == 0
-    print(json.dumps({"ok": ok, "scenes_checked": len(scenes), "errors": errors}, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "ok": ok,
+                "scenes_checked": len(scenes),
+                "layouts": sorted(layouts),
+                "highlight_styles": sorted(used_styles),
+                "errors": errors,
+                "warnings": warnings,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     if not ok:
         sys.exit(1)
 

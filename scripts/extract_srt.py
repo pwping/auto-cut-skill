@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-阶段 2（及阶段 1 辅助转写）：Whisper 中文精准字幕提取脚本
+阶段 2（及阶段 1 辅助转写）：Whisper 精准字幕提取脚本
 功能：
 1. 优先使用 faster-whisper，未安装时自动回退到 openai-whisper
-2. 注入简体中文 initial_prompt，减少繁体混杂
-3. 自动按单行最大字数（默认 16 字）与标点智能断句，生成标准 口播字幕文件.srt
-4. 可选导出词级时间戳 JSON（供阶段 1 去废话分析或阶段 3 Remotion 词级高亮使用）
+2. 中文场景自动注入简体中文 initial_prompt，减少繁体混杂；非中文场景不强行注入中文提示词
+3. 真正基于词级时间戳（word_timestamps）按标点与单行最大字数智能断句，不拦腰截断英文单词/数字，避免字幕时间漂移
+4. 支持行尾标点剥离策略（默认去行尾标点，可选保留问号/感叹号或全部保留）
+5. 可选导出词级时间戳 JSON（供阶段 1 去废话分析或阶段 3 Remotion 词级高亮使用）
 """
 
 import argparse
@@ -13,9 +14,14 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-DEFAULT_PROMPT = "以下是普通话简体中文口播内容，语句流畅，使用标准中文标点符号。"
+DEFAULT_ZH_PROMPT = "以下是普通话简体中文口播内容，语句流畅，使用标准中文标点符号。"
+
+TRAILING_ALL_PUNCT_RE = re.compile(r"[，。！？；：、,.!?;:…~]+$")
+TRAILING_SOFT_PUNCT_RE = re.compile(r"[，。；：、,.;:…~]+$")
+CLAUSE_END_RE = re.compile(r"[，。！？；、,.!?;]$")
+TOKEN_SPLIT_RE = re.compile(r"[A-Za-z0-9]+(?:[.'’/_-][A-Za-z0-9]+)*|\s+|.")
 
 
 def format_srt_time(seconds: float) -> str:
@@ -27,55 +33,172 @@ def format_srt_time(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{ms:03d}"
 
 
-def split_segment_by_length(
-    start: float,
-    end: float,
-    text: str,
-    max_chars: int,
-) -> List[Dict[str, Any]]:
-    """按标点与最大单行字数拆分长字幕，线性估算子段时间戳。"""
+def clean_trailing_punct(text: str, mode: str = "strip") -> str:
+    """
+    行尾标点处理策略：
+    - strip: 保留句中标点，去除所有行尾标点（默认）
+    - keep-expressive: 保留句末问号/感叹号（？！?!），去除句末逗号/句号等
+    - keep-all: 保留所有标点
+    """
+    s = re.sub(r"\s+", " ", text).strip()
+    if mode == "keep-all":
+        return s
+    if mode == "keep-expressive":
+        return TRAILING_SOFT_PUNCT_RE.sub("", s).strip()
+    return TRAILING_ALL_PUNCT_RE.sub("", s).strip()
+
+
+def split_preserving_words(text: str, max_chars: int) -> List[str]:
+    """按标点与完整词边界拆分长句，绝不把英文单词或数字串从中间拦腰截断。"""
     cleaned = re.sub(r"\s+", " ", text).strip()
     if not cleaned:
         return []
     if len(cleaned) <= max_chars:
-        return [{"start": start, "end": end, "text": cleaned}]
+        return [cleaned]
 
-    # 先按常见中文/英文停顿标点切分
-    parts = [p.strip() for p in re.split(r"(?<=[，。！？；、,.!?;])", cleaned) if p.strip()]
+    # 先按常见停顿标点切分
+    clauses = [p.strip() for p in re.split(r"(?<=[，。！？；、,.!?;])", cleaned) if p.strip()]
     chunks: List[str] = []
     buf = ""
-    for part in parts:
-        if len(buf) + len(part) <= max_chars:
-            buf += part
-        else:
-            if buf:
-                chunks.append(buf)
-            # 若单个分句仍超过 max_chars，硬切
-            while len(part) > max_chars:
-                chunks.append(part[:max_chars])
-                part = part[max_chars:]
-            buf = part
-    if buf:
-        chunks.append(buf)
 
+    def flush_buf() -> None:
+        nonlocal buf
+        if buf.strip():
+            chunks.append(buf.strip())
+        buf = ""
+
+    for clause in clauses:
+        if len(buf) + len(clause) <= max_chars:
+            buf += clause
+            continue
+        flush_buf()
+        if len(clause) <= max_chars:
+            buf = clause
+            continue
+
+        # 单个分句超长：按词/字 token 切分，完整保留英文单词与数字
+        tokens = TOKEN_SPLIT_RE.findall(clause)
+        for tok in tokens:
+            if not buf and tok.isspace():
+                continue
+            if len(buf) + len(tok) <= max_chars:
+                buf += tok
+            else:
+                if buf.strip():
+                    flush_buf()
+                    if tok.isspace():
+                        continue
+                    buf = tok
+                else:
+                    # 极少数超长单个英文词超过 max_chars，整词保留不硬拆
+                    buf = tok
+                    flush_buf()
+    flush_buf()
+    return chunks
+
+
+def split_segment_with_words(
+    start: float,
+    end: float,
+    text: str,
+    words: Optional[List[Dict[str, Any]]],
+    max_chars: int,
+    punct_mode: str = "strip",
+) -> List[Dict[str, Any]]:
+    """
+    优先直接用 Whisper 词级时间戳把分段拆成自然字幕条；
+    若无词级时间戳，则按词边界切分并按字数比例回退估算时间戳。
+    """
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if not cleaned:
+        return []
+
+    if len(cleaned) <= max_chars:
+        final_text = clean_trailing_punct(cleaned, punct_mode)
+        return [{"start": start, "end": end, "text": final_text}] if final_text else []
+
+    # 路径 A：存在有效词级时间戳 -> 直接按词聚合，精确锚定每条字幕首尾真实时间
+    valid_words = [
+        w
+        for w in (words or [])
+        if str(w.get("word", "")).strip() and float(w.get("end", 0)) >= float(w.get("start", 0))
+    ]
+    if valid_words:
+        groups: List[List[Dict[str, Any]]] = []
+        cur: List[Dict[str, Any]] = []
+        cur_text = ""
+
+        def push_cur() -> None:
+            nonlocal cur, cur_text
+            if cur:
+                groups.append(cur)
+                cur = []
+                cur_text = ""
+
+        for w in valid_words:
+            piece = str(w["word"])
+            # 判断与前一个词间停顿是否明显（>= 0.45s 自动自然断行）
+            gap_break = bool(cur) and (float(w["start"]) - float(cur[-1]["end"]) >= 0.45)
+            candidate = (cur_text + piece).strip()
+
+            if cur and (gap_break or (len(candidate) > max_chars and len(cur_text.strip()) >= max(3, max_chars // 3))):
+                push_cur()
+                cur = [w]
+                cur_text = piece
+            else:
+                cur.append(w)
+                cur_text += piece
+
+            # 遇到句末停顿标点且当前行已较充实（>= 55% max_chars）即自然换行
+            if CLAUSE_END_RE.search(cur_text.strip()) and len(cur_text.strip()) >= max(5, int(max_chars * 0.55)):
+                push_cur()
+
+        push_cur()
+
+        result: List[Dict[str, Any]] = []
+        for idx, grp in enumerate(groups):
+            raw_line = "".join(str(x["word"]) for x in grp)
+            final_text = clean_trailing_punct(raw_line, punct_mode)
+            if not final_text:
+                continue
+            g_start = max(start, float(grp[0]["start"]))
+            g_end = min(end, float(grp[-1]["end"]))
+            if g_end <= g_start:
+                g_end = min(end, g_start + 0.15)
+            # 防止与前一条字幕时间倒挂
+            if result and g_start < result[-1]["end"]:
+                g_start = result[-1]["end"]
+                if g_end <= g_start:
+                    g_end = g_start + 0.1
+            result.append({"start": round(g_start, 3), "end": round(g_end, 3), "text": final_text})
+
+        if result:
+            return result
+
+    # 路径 B：无词级时间戳时按词边界拆分 + 字符比例估算
+    chunks = split_preserving_words(cleaned, max_chars)
     total_len = sum(len(c) for c in chunks) or 1
     dur = max(0.05, end - start)
     cursor = start
-    result: List[Dict[str, Any]] = []
+    fallback_result: List[Dict[str, Any]] = []
     for idx, chunk in enumerate(chunks):
         ratio = len(chunk) / total_len
         next_cursor = end if idx == len(chunks) - 1 else min(end, cursor + dur * ratio)
-        result.append({"start": cursor, "end": next_cursor, "text": chunk})
+        final_text = clean_trailing_punct(chunk, punct_mode)
+        if final_text:
+            fallback_result.append(
+                {"start": round(cursor, 3), "end": round(next_cursor, 3), "text": final_text}
+            )
         cursor = next_cursor
-    return result
+    return fallback_result
 
 
 def transcribe_with_faster_whisper(
     input_path: Path,
     model_name: str,
     device: str,
-    language: str,
-    prompt: str,
+    language: Optional[str],
+    prompt: Optional[str],
 ) -> List[Dict[str, Any]]:
     from faster_whisper import WhisperModel  # type: ignore
 
@@ -89,13 +212,16 @@ def transcribe_with_faster_whisper(
 
     compute_type = "float16" if device == "cuda" else "int8"
     model = WhisperModel(model_name, device=device, compute_type=compute_type)
-    segments_iter, _ = model.transcribe(
-        str(input_path),
-        language=language,
-        initial_prompt=prompt,
-        vad_filter=True,
-        word_timestamps=True,
-    )
+    kwargs: Dict[str, Any] = {
+        "vad_filter": True,
+        "word_timestamps": True,
+    }
+    if language and language.lower() != "auto":
+        kwargs["language"] = language
+    if prompt:
+        kwargs["initial_prompt"] = prompt
+
+    segments_iter, _ = model.transcribe(str(input_path), **kwargs)
 
     items: List[Dict[str, Any]] = []
     for seg in segments_iter:
@@ -117,18 +243,19 @@ def transcribe_with_faster_whisper(
 def transcribe_with_openai_whisper(
     input_path: Path,
     model_name: str,
-    language: str,
-    prompt: str,
+    language: Optional[str],
+    prompt: Optional[str],
 ) -> List[Dict[str, Any]]:
     import whisper  # type: ignore
 
     model = whisper.load_model(model_name)
-    res = model.transcribe(
-        str(input_path),
-        language=language,
-        initial_prompt=prompt,
-        word_timestamps=True,
-    )
+    kwargs: Dict[str, Any] = {"word_timestamps": True}
+    if language and language.lower() != "auto":
+        kwargs["language"] = language
+    if prompt:
+        kwargs["initial_prompt"] = prompt
+
+    res = model.transcribe(str(input_path), **kwargs)
     items: List[Dict[str, Any]] = []
     for seg in res.get("segments", []):
         words = [
@@ -161,15 +288,21 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="使用 Whisper 提取简体中文精准 SRT 字幕")
+    parser = argparse.ArgumentParser(description="使用 Whisper 提取精准词级对齐 SRT 字幕")
     parser.add_argument("--input", required=True, help="输入音视频路径")
     parser.add_argument("--output", default="口播字幕文件.srt", help="输出 SRT 文件路径")
     parser.add_argument("--model", default="large-v3-turbo", help="Whisper 模型名（默认 large-v3-turbo）")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"], help="推理设备")
-    parser.add_argument("--language", default="zh", help="识别语言（默认 zh）")
-    parser.add_argument("--max-chars", type=int, default=16, help="单行最大字数（默认 16）")
+    parser.add_argument("--language", default="zh", help="识别语言（默认 zh；传 auto 自动检测）")
+    parser.add_argument("--max-chars", type=int, default=16, help="单行最大字数（默认 16，完整保留英文词）")
+    parser.add_argument(
+        "--trailing-punct",
+        default="strip",
+        choices=["strip", "keep-expressive", "keep-all"],
+        help="行尾标点策略：strip=去行尾标点（默认），keep-expressive=保留问号感叹号，keep-all=全保留",
+    )
     parser.add_argument("--words-json", default="", help="可选：导出带词级时间戳的 JSON 文件路径")
-    parser.add_argument("--prompt", default=DEFAULT_PROMPT, help="简体中文引导提示词")
+    parser.add_argument("--prompt", default=None, help="可选：自定义引导提示词（zh 默认自动注入简体中文提示词）")
     args = parser.parse_args()
 
     input_path = Path(args.input).resolve()
@@ -178,16 +311,20 @@ def main() -> None:
     if not input_path.exists():
         raise FileNotFoundError(f"找不到输入文件：{input_path}")
 
+    effective_prompt = args.prompt
+    if effective_prompt is None and str(args.language).lower().startswith("zh"):
+        effective_prompt = DEFAULT_ZH_PROMPT
+
     engine = ""
     try:
         raw_items = transcribe_with_faster_whisper(
-            input_path, args.model, args.device, args.language, args.prompt
+            input_path, args.model, args.device, args.language, effective_prompt
         )
         engine = "faster-whisper"
     except ImportError:
         try:
             raw_items = transcribe_with_openai_whisper(
-                input_path, args.model, args.language, args.prompt
+                input_path, args.model, args.language, effective_prompt
             )
             engine = "openai-whisper"
         except ImportError as exc:
@@ -198,7 +335,14 @@ def main() -> None:
     srt_entries: List[Dict[str, Any]] = []
     for item in raw_items:
         srt_entries.extend(
-            split_segment_by_length(item["start"], item["end"], item["text"], args.max_chars)
+            split_segment_with_words(
+                start=item["start"],
+                end=item["end"],
+                text=item["text"],
+                words=item.get("words"),
+                max_chars=args.max_chars,
+                punct_mode=args.trailing_punct,
+            )
         )
 
     write_srt(srt_entries, output_path)
@@ -212,6 +356,8 @@ def main() -> None:
             {
                 "engine": engine,
                 "model": args.model,
+                "language": args.language,
+                "trailing_punct": args.trailing_punct,
                 "output_srt": str(output_path),
                 "subtitle_count": len(srt_entries),
                 "words_json": str(Path(args.words_json).resolve()) if args.words_json else None,

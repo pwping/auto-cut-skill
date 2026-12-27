@@ -2,7 +2,7 @@
 
 在进入 Remotion 渲染前，必须在当前工作目录生成：
 1. **`剪辑分镜表.md`**：供用户快速肉眼审阅每段画面安排。
-2. **`storyboard.json`**：供 Remotion 渲染脚本直接读取的结构化时间轴数据。
+2. **`storyboard.json`**：供 Remotion 渲染工程（`templates/remotion-starter/`）与校验/抽帧脚本直接读取的结构化时间轴数据。
 
 ---
 
@@ -14,8 +14,10 @@
   "width": 1920,
   "height": 1080,
   "fps": 30,
+  "durationSec": 12.8,
+  "highlightKeywords": ["FFmpeg", "Whisper", "环境自检"],
   "userOverrides": {
-    "notes": "记录用户在本次提示词中显式指定的覆盖项，渲染前必须逐项核验生效",
+    "notes": "记录用户在本次提示词中显式指定的覆盖项，必须同步落位到顶层 aspectRatio / width / height / fps / pip 字段（validate_storyboard.py 自动核验）",
     "aspectRatio": null,
     "pipPosition": null,
     "pipShape": null,
@@ -29,14 +31,14 @@
     "priorityNote": "未与用户指令或参考视频指定维度冲突时，优先复用本动效库"
   },
   "theme": {
-    "preset": "editorial-light",
-    "background": "#FAF6EE",
-    "primary": "#2563EB",
-    "accent": "#FACC15",
-    "danger": "#EF4444",
-    "success": "#22C55E",
-    "text": "#111827",
-    "subtitleStyle": "黑底白字圆角胶囊，高对比易读",
+    "topicDirection": "根据字幕文案自动推测的解说方向（如科技教程/财经复盘/历史人文等）",
+    "selectedThemeId": "style-1",
+    "selectedSubtitleStyleId": "capsule-dark",
+    "candidateThemes": [
+      { "id": "style-1", "name": "风格A名称", "badge": "AI 原创", "desc": "推荐理由", "video": "preview-style-1.mp4", "colors": ["#FAF6EE", "#2563EB", "#FACC15"] },
+      { "id": "style-2", "name": "风格B名称", "badge": "AI 原创", "desc": "推荐理由", "video": "preview-style-2.mp4", "colors": ["#F4F6FA", "#FFFFFF", "#10B981"] },
+      { "id": "style-3", "name": "风格C名称", "badge": "AI 原创", "desc": "推荐理由", "video": "preview-style-3.mp4", "colors": ["#F2FBF7", "#0F766E", "#F97316"] }
+    ],
     "chapterBar": true
   },
   "referenceStyle": {
@@ -45,22 +47,23 @@
     "targetDimensions": ["motion", "transitions", "pacing", "color", "subtitle", "layout", "audio"],
     "avgCutIntervalSec": 3.5,
     "colorPalette": { "background": "#FAF6EE", "primary": "#2563EB", "accent": "#FACC15", "text": "#111827" },
-    "subtitleStyle": "黑底白字圆角胶囊，关键词高亮",
+    "subtitleStyle": "深色胶囊，关键词高亮",
     "motionStyle": "轻快 spring 物理弹入 + 丝滑卡片交错入场",
     "highlightBoxStyle": "利落描边高亮框 + 周边柔和弱化",
-    "audioSfx": "轻量转场音效 + 克制 BGM"
+    "audioSfx": "清晰克制卡点音效 + 人声闪避 BGM"
   },
   "voiceoverVideo": "精剪口播-video.mp4",
   "subtitleSrt": "口播字幕文件.srt",
   "bgm": {
     "enabled": false,
     "path": "",
+    "volumeDb": -18,
     "duckingDb": -24
   },
   "sfx": {
     "enabled": true,
-    "volumeDb": -18,
-    "note": "默认开启关键节点轻音效（文字弹入/图标弹出/转场/高亮切换），用户指定关闭时禁用"
+    "volumeDb": -14,
+    "note": "默认使用 @remotion/sfx，音量区间 -12dB ~ -16dB（volume 0.28~0.42），用户指定关闭时禁用"
   },
   "pip": {
     "hasSpeaker": true,
@@ -93,7 +96,7 @@
       ],
       "kineticText": "自动剪辑口播工作流",
       "sfx": [
-        { "atSec": 0.2, "type": "pop", "path": "assets/sfx/pop.wav" }
+        { "atSec": 0.2, "type": "uiSwitch" }
       ],
       "transition": "spring-pop",
       "showPip": true
@@ -107,6 +110,7 @@
       "visualType": "evidence-window",
       "layout": "evidence-focus",
       "mediaPath": "录屏-终端演示.mp4",
+      "highlightRequired": true,
       "zoom": {
         "enabled": true,
         "focusX": 35,
@@ -117,18 +121,18 @@
         {
           "startSec": 6.0,
           "endSec": 9.2,
-          "style": "hand-drawn-circle",
-          "color": "#EF4444",
-          "targetLine": 3,
+          "style": "tab-glow-box",
+          "color": "#FACC15",
+          "labelPosition": "auto",
           "box": { "x": 18, "y": 38, "w": 52, "h": 8 },
           "label": "环境自检命令"
         },
         {
           "startSec": 9.3,
           "endSec": 12.5,
-          "style": "spotlight-dim",
-          "color": "#FACC15",
-          "targetLine": 7,
+          "style": "tab-glow-box",
+          "color": "#34D399",
+          "labelPosition": "auto",
           "box": { "x": 18, "y": 54, "w": 46, "h": 8 },
           "label": "检测通过输出"
         }
@@ -140,9 +144,11 @@
 }
 ```
 
-> **强校验约束**：
-> 1. 同一场景内 `highlights` 数组必须按时间升序排列，且严格满足 `highlights[i].startSec >= highlights[i-1].endSec`（框体互斥，上一个完全消失下一个才出现）。
-> 2. `layout` 支持 `infographic-stage` / `vs-compare` / `card-matrix` / `evidence-focus` / `full-speaker` / `split-top`，**严禁整部视频靠凑数网图拼贴，也严禁全片套用单一死板模板**。
+> **强校验约束（由 `scripts/validate_storyboard.py` 自动检查）**：
+> 1. `width` / `height` / `fps` 必须有效，且 `userOverrides` 中指定的非空覆盖项必须同步落位到顶层字段。
+> 2. 同一场景内 `highlights` 数组必须按时间升序排列，落在所属场景时间区间内，且严格满足 `highlights[i].startSec >= highlights[i-1].endSec`（框体互斥，上一个完全消失下一个才出现）；全片只允许使用同一种标注样式。
+> 3. 录屏/细节展示场景默认必须提供 `highlights`；若某张本地图片纯属氛围/全览展示确实无需标注，可显式设置 `"highlightRequired": false`。
+> 4. `layout` 支持 `infographic-stage` / `vs-compare` / `card-matrix` / `evidence-focus` / `full-speaker` / `split-top`，**严禁整部视频靠凑数网图拼贴，也严禁多场景全片只用单一全屏版式**。
 
 ---
 
@@ -151,8 +157,9 @@
 ```markdown
 # 剪辑分镜表
 
-- **画幅**：横屏 16:9（1920×1080 @ 30fps）
-- **人物画中画**：开启（右上角 · 正方形）
+- **画幅与帧率**：横屏 16:9（1920×1080 @ 30fps，帧率匹配原片）
+- **人物画中画**：开启（右上角 · 正方形 `220×220px`）
+- **最终确认风格与字幕**：视觉风格 `style-1` + 字幕样式 `capsule-dark` + BGM（经阶段 3A `风格与字幕预览.html` 确认）
 - **用户本次自定义覆盖项**：无（若用户指定了竖屏、圆形头像、放左下角等，必须在此显式列出并生效）
 - **用户动效库**：无（若提供了动效库，标明路径与主要复用的组件/动效类型）
 - **参考视频风格**：无（若有参考视频，注明以哪些指定维度为主、其余动效为辅；仅学风格，绝不挪用原片画面）
@@ -161,6 +168,184 @@
 
 | 分镜 | 时间戳 | 口播字幕 | 版式 | 画面素材（来源） | 动效 / 聚焦 / 高亮说明 | 头像 PiP |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 01 | 00:00.0 - 00:05.2 | 今天教你用 FFmpeg 和 Whisper 自动剪口播视频。 | 左 2/3 素材窗 + 右 1/3 文字动效 | `assets/stock/editing-desk.mp4`（Pexels 无版权） | 右侧弹出 FFmpeg + Whisper 官方图标与关键词动效 | 显示（右上正方形） |
-| 02 | 00:05.2 - 00:12.8 | 看这里，只需要运行这一行检测命令就能检查环境。 | 居中悬浮画框 | `录屏-终端演示.mp4`（本地） | 一上来推近至 (35%, 42%)；6.0-9.2s 高亮第 3 行，9.3-12.5s 切换高亮第 7 行 | 显示（右上正方形） |
+| 01 | 00:00.0 - 00:05.2 | 今天教你用 FFmpeg 和 Whisper 自动剪口播视频 | `card-matrix` | 官方图标 `ffmpeg.png`、`openai.png` | 双工具卡片铺底并依次聚焦高亮 | 显示（右上正方形） |
+| 02 | 00:05.2 - 00:12.8 | 看这里，只需要运行这一行检测命令就能检查环境 | `evidence-focus` | `录屏-终端演示.mp4`（本地） | 一上来推近至 (35%, 42%)；6.0-9.2s 高亮环境自检命令，9.3-12.5s 切换高亮检测输出 | 显示（右上正方形） |
+```
+
+---
+
+## `参考视频风格分析.md` 模板（给用户看得明白的 6 维度拆解表）
+
+当用户提供了参考视频时，除写入 `storyboard.json` 外，**必须在当前工作目录生成本文件**，用大白话把识别结果展示给用户：
+
+```markdown
+# 参考视频风格分析
+
+- **参考视频**：`对标参考.mp4`（仅学习风格与节奏，绝不挪用原片画面）
+- **参考模式**：按用户指定维度为主，其余动效为辅（或：全维度参考）
+
+| 分析维度 | 采用状态 | 从参考视频识别到的风格特征 | 本次将如何应用到你的视频 |
+| :--- | :--- | :--- | :--- |
+| **1. 动效与转场** | ✅ 采用为主 | 卡片带轻微回弹弹出，转场以干脆硬切 + 轻推为主，重点词用荧光笔横扫 | Remotion 中使用 `spring` 弹性入场 + 重点句荧光笔横扫标注 |
+| **2. 剪辑节奏** | ✅ 采用为主 | 平均每 `3.2 秒` 切一次画面，开头 3 秒直接抛核心结论卡片 | 按每 3～4 秒一个视觉变化点拆解分镜，开场直接出结论卡 |
+| **3. 配色与质感** | ✅ 采用为主 | 温暖米白微点阵底色 + 蓝/黄/红撞色卡片 + 利落黑描边与硬阴影 | 沿用同款浅色编辑部配色与卡片质感，清爽明快 |
+| **4. 字体与字幕** | ✅ 采用为主 | 粗体无衬线黑底白字圆角胶囊字幕，重点关键词变黄高亮 | 底部统一使用深色胶囊字幕 + 重点词黄色强调 |
+| **5. 构图与人物布局** | 🔄 按用户指令覆盖 | 参考片为左下角圆形头像 + 主舞台信息图 | 沿用主舞台信息图布局；头像按你本次指令保持右上角正方形 |
+| **6. 音频与轻音效** | ➖ 沿用默认 | 转场配清脆“啵/嗖”轻音效，无重鼓点背景乐 | 在弹卡与转场节点叠加 `-14dB` 克制卡点音效，不抢人声 |
+```
+
+---
+
+## `motion-preset/` 完整沉淀包规范（零风格写死 · 开箱 1:1 复刻 · 自动递增防覆盖）
+
+阶段 3B 全片渲染并抽帧验收通过后（无论用户选了参考复刻还是 AI 原创），必须在当前工作目录自动生成独立的 **`motion-preset/`** 目录（若已存在则自动递增为 **`motion-preset-1/`**、**`motion-preset-2/`**……**严禁修改或覆盖用户原有动效库**），并通过 `python scripts/validate_motion_preset.py --preset-dir <目录> --node-modules .remotion-work/node_modules` 强校验。
+
+### 标准目录结构（只固定协议，绝不写死具体风格与组件名——本片实际用了啥就沉啥）
+
+```text
+motion-preset/
+├── motion-preset.json        # 完整 Design Tokens + 动态 catalog 组件清单（仅提纯最终选中的 1 套风格）
+├── ref-subtitle.json         # 直连 build_preview_html.py --motion-preset 的标准字幕 CSS 配置
+├── preview-frames/           # 由 check_render_frames.py --max-frames 5 自动抽出的 4~5 张成片视觉基准帧
+├── assets/
+│   ├── fonts/                # 若使用了非系统字体，打包真实 .ttf/.woff2 文件
+│   ├── sfx/                  # 若使用了自定义本地音效，打包实体文件（用 @remotion/sfx 则无需空目录）
+│   └── bgm/                  # 若本片启用了 BGM，拷贝实际使用的音频文件
+└── components/               # 纯净单风格、零业务硬编码、零断链、可独立通过 tsc --noEmit 的参数化组件
+    ├── index.ts              # 统一导出所有 catalog 中登记的组件
+    └── <按本片实际自由命名的参数化组件>.tsx
+```
+
+### 1. `ref-subtitle.json` 示例（直连阶段 3A 预览页）
+
+```json
+{
+  "id": "ref-preset-subtitle",
+  "name": "参考复刻字幕",
+  "desc": "1:1 复刻自 motion-preset 风格包",
+  "badge": "参考复刻",
+  "keywordHighlight": true,
+  "keywordColor": "#FACC15",
+  "css": "background: rgba(17, 24, 39, 0.94); color: #ffffff; font-size: clamp(14px, 2.0vw, 24px); padding: 7px 22px; border-radius: 12px; border: 1.5px solid rgba(250, 204, 21, 0.38); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.3);"
+}
+```
+
+### 2. `motion-preset.json` 示例（核心新增动态 `catalog` 登记表）
+
+```json
+{
+  "schemaVersion": "2.0",
+  "meta": {
+    "presetName": "<本片最终选定的风格名称>",
+    "derivedFrom": "AI 原创（若基于参考视频或动效库，在此记录来源名）",
+    "topicDirection": "<本片题材方向>",
+    "aspectRatio": "16:9",
+    "width": 1920,
+    "height": 1080,
+    "fps": 30
+  },
+  "theme": {
+    "id": "selected-theme",
+    "background": "#F3F6FC",
+    "bgPattern": "<背景材质/底纹/光晕描述>",
+    "surface": "#FFFFFF",
+    "surfaceMuted": "#E8EEF7",
+    "border": "rgba(15,23,42,0.08)",
+    "borderWidth": 1.5,
+    "radius": 28,
+    "shadow": "0 24px 60px rgba(15,23,42,0.10)",
+    "primary": "#2563EB",
+    "accent": "#10B981",
+    "danger": "#E11D48",
+    "success": "#059669",
+    "text": "#0F172A",
+    "textMuted": "#475569",
+    "topNavStyle": "<顶部或侧边章节导航样式描述>"
+  },
+  "typography": {
+    "fontFamily": "\"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Noto Sans SC\", sans-serif",
+    "bundledFonts": [],
+    "heroTitlePx": 56,
+    "cardTitlePx": 36,
+    "bodyPx": 22,
+    "numberImpactPx": 96,
+    "fontWeightBold": 900
+  },
+  "subtitle": {
+    "styleId": "keyword-highlight",
+    "name": "关键词高亮",
+    "stripTrailingPunctuation": true,
+    "keepInlinePunctuation": true,
+    "maxCharsPerLine": 16,
+    "bottomOffset": "5.5%",
+    "portraitBottomOffset": "22%",
+    "containerBg": "rgba(17, 24, 39, 0.94)",
+    "textColor": "#FFFFFF",
+    "keywordColor": "#FACC15",
+    "keywordScale": 1.12,
+    "refSubtitleFile": "ref-subtitle.json"
+  },
+  "highlight": {
+    "uniqueStyle": "popout-spotlight",
+    "color": "#34D399",
+    "borderWidthPx": 3,
+    "adaptiveLabelPlacement": "auto (y < 14% 自动切 bottom)",
+    "exclusiveRule": "全片全局统一只用这一种标注样式，且严格互斥（上一个消失下一个才出现）"
+  },
+  "pip": {
+    "enabled": true,
+    "position": "top-right",
+    "shape": "square",
+    "sizePx": 220,
+    "showLiveBadge": true,
+    "fullSpeakerAtOutro": true
+  },
+  "motion": {
+    "springConfig": { "damping": 20, "stiffness": 110, "mass": 1 },
+    "ambientDescription": "<进场后的持续动态呼吸感描述>",
+    "transitionDescription": "<镜头切场与推近节奏描述>",
+    "staggerFrames": 8,
+    "avgSceneIntervalSec": 4.5
+  },
+  "audio": {
+    "voiceover": {
+      "strategy": "adaptive-linear-only",
+      "targetLufs": -17.0,
+      "quietThresholdLufs": -19.0,
+      "denoiseMode": "auto",
+      "padStartSec": 0.05,
+      "padEndSec": 0.12,
+      "cutFadeSec": 0.02
+    },
+    "sfx": {
+      "enabled": true,
+      "package": "@remotion/sfx",
+      "volumeRange": [0.28, 0.42],
+      "volumeDb": -14,
+      "mapping": {
+        "cardPop": "uiSwitch",
+        "keyEmphasis": "ding",
+        "sceneTransition": "whoosh",
+        "highlightLock": "mouseClick"
+      }
+    },
+    "bgm": {
+      "enabled": false,
+      "path": "",
+      "volumeDb": -18,
+      "duckingDb": -24
+    }
+  },
+  "previewFramesDir": "preview-frames/",
+  "catalog": [
+    { "kind": "tokens", "exportName": "PRESET_TOKENS", "file": "components/tokens.ts", "desc": "本风格唯一色板、字体栈、圆角阴影与物理缓动参数" },
+    { "kind": "shell", "exportName": "PresetShell", "file": "components/PresetShell.tsx", "desc": "背景材质、持续动态底纹与参数化章节导航（接收 chapters Props）" },
+    { "kind": "subtitle", "exportName": "PresetSubtitleBar", "file": "components/PresetSubtitleBar.tsx", "desc": "参数化字幕组件（接收 subtitles 与 keywords Props）" },
+    { "kind": "pip", "exportName": "PresetSpeakerPiP", "file": "components/PresetSpeakerPiP.tsx", "desc": "完整支持 PiPConfig 的人物画中画" },
+    { "kind": "highlight", "exportName": "PresetMediaHighlight", "file": "components/PresetMediaHighlight.tsx", "desc": "本片全片唯一画面本体标注组件" },
+    { "kind": "media-frame", "exportName": "PresetMediaFrame", "file": "components/PresetMediaFrame.tsx", "desc": "本片实际使用的素材窗口封装载体与推近容器" },
+    { "kind": "motion", "exportName": "PresetMotionTitle", "file": "components/PresetMotion.tsx", "desc": "本片实际使用的文字入场/聚焦/转场动效原语" },
+    { "kind": "layout", "exportName": "PresetStageLayout", "file": "components/PresetLayouts.tsx", "desc": "本片实际使用的核心信息图版式组件（按实际自由命名，用啥沉啥，不写死固定列表）" }
+  ]
+}
 ```
