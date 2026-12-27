@@ -16,11 +16,6 @@
   "fps": 30,
   "durationSec": 12.8,
   "highlightKeywords": ["FFmpeg", "Whisper", "环境自检"],
-  "userConfirmed": {
-    "roughCutConfirmed": true,
-    "subtitleConfirmed": true,
-    "previewConfirmed": false
-  },
   "userOverrides": {
     "notes": "记录用户在本次提示词中显式指定的覆盖项，必须同步落位到顶层 aspectRatio / width / height / fps / pip 字段（validate_storyboard.py 自动核验）",
     "aspectRatio": null,

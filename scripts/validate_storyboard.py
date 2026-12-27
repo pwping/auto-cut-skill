@@ -34,14 +34,8 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="渲染前强校验 storyboard.json（流程门禁/画幅/覆盖项/防漏标/防框体重叠/素材存在性）")
+    parser = argparse.ArgumentParser(description="渲染前强校验 storyboard.json（画幅/覆盖项/防漏标/防框体重叠/素材存在性）")
     parser.add_argument("--storyboard", default="storyboard.json", help="分镜 JSON 路径")
-    parser.add_argument(
-        "--stage",
-        default="preview",
-        choices=["preview", "final"],
-        help="校验阶段：preview=第 3 步 10 秒样片前校验（默认）；final=第 4 步全片渲染前校验（强制拦截未完成字幕确认与 10 秒预览选型的偷跑）",
-    )
     parser.add_argument("--skip-file-check", action="store_true", help="跳过本地素材文件存在性检查（仅用于草稿阶段）")
     args = parser.parse_args()
 
@@ -55,30 +49,6 @@ def main() -> None:
     scenes = data.get("scenes", [])
     errors: List[str] = []
     warnings: List[str] = []
-
-    # 0. 第 4 步全片渲染前的物理流程门禁（防跳过字幕确认与 10 秒预览偷跑）
-    if args.stage == "final":
-        confirmed = data.get("userConfirmed") or {}
-        if confirmed.get("subtitleConfirmed") is not True:
-            errors.append(
-                "流程门禁拦截：未检测到第 2 步字幕确认标记（storyboard.json 中 userConfirmed.subtitleConfirmed 必须为 true），严禁跳过字幕确认直接渲染全片！"
-            )
-        selection_file = base_dir / "preview_selection.json"
-        preview_html = base_dir / "风格与字幕预览.html"
-        has_preview_confirm = selection_file.exists() or (confirmed.get("previewConfirmed") is True)
-        if not has_preview_confirm:
-            errors.append(
-                "流程门禁拦截：未检测到第 3 步 10 秒样片选型确认（缺少 preview_selection.json 且 userConfirmed.previewConfirmed 不为 true），严禁跳过 10 秒预览直接渲染全片！"
-            )
-        if not args.skip_file_check and not preview_html.exists():
-            errors.append(
-                "流程门禁拦截：当前目录未找到 风格与字幕预览.html，必须先完成第 3 步前 10 秒交互式预览选型！"
-            )
-        theme_obj = data.get("theme") or {}
-        if not str(theme_obj.get("selectedThemeId", "") or "").strip():
-            errors.append("流程门禁拦截：theme.selectedThemeId 为空，尚未锁定用户选定的视觉风格。")
-        if not str(theme_obj.get("selectedSubtitleStyleId", "") or "").strip():
-            errors.append("流程门禁拦截：theme.selectedSubtitleStyleId 为空，尚未锁定用户选定的字幕样式。")
 
     # 1. 画幅与帧率合法性校验
     width = data.get("width")
