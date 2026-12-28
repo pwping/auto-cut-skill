@@ -60,7 +60,8 @@ python scripts/check_env.py
 
 ### 执行步骤
 1. **分析废话与停顿**：
-   - 先用 Whisper（开启词级时间戳 `word_timestamps`）对原视频做一次快速转写，结合静音区间，识别出需要删除的停顿、卡壳、错误重说与重复片段；**同一句话重复说了几遍时，默认保留最后一遍**，剪掉前面说错或重复的遍数。
+   - 先用 Whisper（开启词级时间戳 `word_timestamps`，保持高精度模型 `large-v3-turbo`）对原视频做转写，结合静音区间，识别出需要删除的停顿、卡壳、错误重说与重复片段；**同一句话重复说了几遍时，默认保留最后一遍**，剪掉前面说错或重复的遍数。
+   - **耐心等待转写完成（严禁心急降级模型）**：纯 CPU 环境下处理 3～10 分钟长口播通常需要数分钟，属正常计算耗时；后台运行后请耐心等待其自然完成（将超时通知设充裕，如 300～600 秒），**严禁因为等了 1～2 分钟未出结果就误判卡死或擅自中止降级为低精度小模型（如 `small`/`base`）**，以免漏判细微口误与重复废句。
    - 生成保留区间清单 `keep_segments.json`（格式：`[{"start": 1.25, "end": 8.60, "reason": "正常口播"}, ...]`）。
 2. **执行带“呼吸感”与防爆音的精剪**：
    - 调用精剪脚本：
@@ -95,7 +96,7 @@ python scripts/check_env.py
 python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕文件.srt
 ```
 
-- **模型与断句策略**：优先 `faster-whisper`（有 NVIDIA 显卡自动用 CUDA，否则 CPU `int8`），中文默认推荐 `large-v3-turbo`（显存/内存有限时降级 `medium`），中文场景自动注入简体中文 `initial_prompt` 避免繁体混杂；断句直接锚定 Whisper **词级时间戳**，不截断完整英文词与数字，行尾标点默认自动去除（可选 `--trailing-punct keep-expressive` 保留句末问号/感叹号）。
+- **模型与断句策略**：优先 `faster-whisper`（有 NVIDIA 显卡自动用 CUDA，否则 CPU `int8`），未安装时回退 `openai-whisper`，默认保持高精度 `large-v3-turbo`（纯 CPU 跑长视频请耐心等待自然完成，切勿因等待 1～2 分钟就擅自降级小模型），中文场景自动注入简体中文 `initial_prompt` 避免繁体混杂；断句直接锚定 Whisper **词级时间戳**，不截断完整英文词与数字，行尾标点默认自动去除（可选 `--trailing-punct keep-expressive` 保留句末问号/感叹号）。
 - **AI 字幕质检与纠错汇报（必做）**：脚本生成初版 `口播字幕文件.srt` 后，逐条检查并修正：
   1. 残留的繁体字统一转为简体中文。
   2. 误识别的英文/技术专有名词（如 `FFmpeg`、`Whisper`、`Remotion`、`GitHub` 等）及录音识别错字还原正确拼写。

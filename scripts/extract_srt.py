@@ -193,6 +193,11 @@ def split_segment_with_words(
     return fallback_result
 
 
+def log_progress(msg: str) -> None:
+    """向 stderr 实时刷出进度日志（不污染 stdout JSON），避免后台长时间转写被误判卡死。"""
+    print(f"[extract_srt] {msg}", file=sys.stderr, flush=True)
+
+
 def transcribe_with_faster_whisper(
     input_path: Path,
     model_name: str,
@@ -211,6 +216,7 @@ def transcribe_with_faster_whisper(
             device = "cpu"
 
     compute_type = "float16" if device == "cuda" else "int8"
+    log_progress(f"正在加载 faster-whisper 模型 {model_name} (device={device}, compute={compute_type})...")
     model = WhisperModel(model_name, device=device, compute_type=compute_type)
     kwargs: Dict[str, Any] = {
         "vad_filter": True,
@@ -221,10 +227,11 @@ def transcribe_with_faster_whisper(
     if prompt:
         kwargs["initial_prompt"] = prompt
 
+    log_progress(f"开始转写：{input_path.name}（纯 CPU 处理长视频耗时数分钟属正常现象，请耐心等待）")
     segments_iter, _ = model.transcribe(str(input_path), **kwargs)
 
     items: List[Dict[str, Any]] = []
-    for seg in segments_iter:
+    for idx, seg in enumerate(segments_iter, start=1):
         words = []
         if seg.words:
             for w in seg.words:
@@ -237,24 +244,31 @@ def transcribe_with_faster_whisper(
                 "words": words,
             }
         )
+        if idx % 10 == 0:
+            log_progress(f"已转写 {idx} 段（进度至 {seg.end:.1f}s）...")
+    log_progress(f"转写完成，共 {len(items)} 段。")
     return items
 
 
 def transcribe_with_openai_whisper(
     input_path: Path,
     model_name: str,
+    device: str,
     language: Optional[str],
     prompt: Optional[str],
 ) -> List[Dict[str, Any]]:
     import whisper  # type: ignore
 
-    model = whisper.load_model(model_name)
-    kwargs: Dict[str, Any] = {"word_timestamps": True}
+    resolved_device = None if device == "auto" else device
+    log_progress(f"正在加载 openai-whisper 模型 {model_name} (device={device})...")
+    model = whisper.load_model(model_name, device=resolved_device)
+    kwargs: Dict[str, Any] = {"word_timestamps": True, "verbose": False}
     if language and language.lower() != "auto":
         kwargs["language"] = language
     if prompt:
         kwargs["initial_prompt"] = prompt
 
+    log_progress(f"开始转写：{input_path.name}（纯 CPU 处理 3~10 分钟长口播通常需要数分钟，属正常计算中，请耐心等待）")
     res = model.transcribe(str(input_path), **kwargs)
     items: List[Dict[str, Any]] = []
     for seg in res.get("segments", []):
@@ -270,6 +284,7 @@ def transcribe_with_openai_whisper(
                 "words": words,
             }
         )
+    log_progress(f"转写完成，共 {len(items)} 段。")
     return items
 
 
@@ -324,7 +339,7 @@ def main() -> None:
     except ImportError:
         try:
             raw_items = transcribe_with_openai_whisper(
-                input_path, args.model, args.language, effective_prompt
+                input_path, args.model, args.device, args.language, effective_prompt
             )
             engine = "openai-whisper"
         except ImportError as exc:
