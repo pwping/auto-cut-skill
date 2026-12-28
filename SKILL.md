@@ -123,9 +123,10 @@ python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕
 
 **目标**：读取 `口播字幕文件.srt` 与当前工作目录素材，先产出分镜方案与**前 10 秒交互式 HTML 预览选型页**，待用户选定最终视觉风格、字幕样式与背景音乐后，再进入第 4 步渲染完整成片（避免整片重渲浪费时间）。
 
-> **详细组件实现、数据驱动基础模板（`templates/remotion-starter/`）、10 秒预览渲染模式、安全区像素参数与图标/无版权素材检索指引，必须先阅读**：
+> **详细组件实现、数据驱动基础模板（`templates/remotion-starter/`）、实时动态音效合成引擎（`scripts/sfx/`）、10 秒预览渲染模式、安全区像素参数与图标/空镜检索指引，必须先阅读**：
 > - [references/visual-rules-and-remotion.md](./references/visual-rules-and-remotion.md)
 > - [references/storyboard-schema.md](./references/storyboard-schema.md)
+> - [references/sfx-guide.md](./references/sfx-guide.md)
 
 ### 1. 素材盘点、风格/字幕方案设计与分镜表先行
 1. **严格分类盘点与动效库人性化识别规则**：
@@ -239,7 +240,7 @@ python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕
 收到用户确认后，回复开头先加粗提示 `**【第 4/4 步：正式渲染成片】**` 并简短同步已锁定用户的方案（视觉风格、字幕样式、背景音乐），将选定的 `themeId`、`subtitleStyleId`、`bgm.enabled / path / volumeDb` 固化写入 `storyboard.json`（`hideSubtitle: false`），确认 `validate_storyboard.py` 通过，再按以下规范渲染完整视频：
 - **画幅与帧率**：完全由 `storyboard.json` 的 `width` / `height` / `fps` 通过 `calculateMetadata` 动态驱动（默认横屏 `1920×1080`，帧率优先匹配原片如 25/30/60fps；若用户指定竖屏 `9:16`，自动适配 `1080×1920` 并避开底部 20% 与右侧 15% 平台遮挡区）。
 - **中文字体**：在 Remotion 样式中显式指定跨平台中文字体栈（优先 `PingFang SC` / `Microsoft YaHei` / `Noto Sans SC`，按风格可按需引入衬线/粗黑/等宽字体），杜绝方块乱码。
-- **真实卡点音效体系（优先 Remotion 官方 `@remotion/sfx`）**：在未提供参考视频或动效库的默认模式下，**严禁用微弱无感的合成滴声敷衍**！必须安装并优先调用 Remotion 官方 CC0 音效包 **`@remotion/sfx`**（如 `whoosh`、`whip`、`pageTurn`、`uiSwitch`、`mouseClick`、`shutterModern`、`ding`、`vineBoom`、`windowsXpError`），为**画面切换转场、文字动效卡弹入、焦点切换点亮、官方图标/证据截图弹出与高亮框锁定**精准设计分类型卡点音效，音量控制在清晰克制的 **`0.28`～`0.42`（约 `-12dB`～`-16dB`，第 3 步前 10 秒样片即需生效）**，确保有明显听觉爽感又不盖过 `-17 LUFS` 口播人声（若用户指定“不要音效”则关闭）。
+- **实时动态动作音效体系（内置零依赖 `Shouzhuo-SFX` 合成引擎，按动画实时生成）**：在未提供自定义音效包的默认模式下，**不再死板贴固定录音**，优先直接阅读本片 Remotion 动画源码提取每个动作的精确秒数、持续时长、运动方向（`ltr`/`rtl`）与缓动曲线（`cubic-bezier`/`spring`），生成 `sfx_actions.json` 并调用 **`python scripts/sfx/render_sfx.py sfx_actions.json --out .remotion-work/public/sfx_mix.wav`** 实时合成波峰精准对齐的立体声 SFX 音轨（主力基底层 `whoosh`/`click`/`type` 占 70%–85%，高频点睛层 `select` ≤ 25%–30%，详见 `references/sfx-guide.md`）。在 Remotion 顶层挂载 `<Audio src={staticFile('sfx_mix.wav')} volume={0.36} />`（音量控制在清晰克制的 **`0.30`～`0.42`**，约 `-12dB`～`-16dB`，第 3 步前 10 秒样片即需生效），确保节奏爽感清晰且绝不盖过 `-17 LUFS` 口播人声（若用户指定“不要音效”则关闭；特殊氛围音效也可按需叠加 `@remotion/sfx` 或本地音效）。
 - **BGM 人声闪避**：若用户在 `preview_selection.json` 或提示词中启用了 BGM，直接读取 `bgm_path` 与 `bgm_volume_db`（未指定时默认 `-18dB`），用 FFmpeg 完成人声自动闪避（Sidechain Compress，有人声时压低约 `-24dB`）确保人声清晰透亮。
 - **通用兼容封装**：最终输出 **`最终成片-video.mp4`**（若已存在则按 `-1`、`-2` 递增），强制采用 **`H.264 (libx264) + AAC + yuv420p`** 编码，确保微信、手机相册、剪映及主流视频平台 100% 正常播放。
 - **成片渲染后强制全片抽帧自查闭环（严禁未经检验直接交付）**：

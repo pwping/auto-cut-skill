@@ -257,26 +257,24 @@ python scripts/build_preview_html.py \
 
 ## 5. 动效音效（SFX）、BGM 闪避与通用兼容封装
 
-### 5.1 真实卡点音效规范（优先 Remotion 官方 `@remotion/sfx`）
-在未提供参考视频或自定义音效包时，**优先安装使用 Remotion 官方 CC0 音效包 `@remotion/sfx`**（所有素材均已标准化至 `-3dB`，免费商用、质感远超临时合成滴声）：
+### 5.1 实时动态动作音效规范（优先内置 `scripts/sfx/render_sfx.py` 合成引擎）
+在未提供自定义音效包时，**优先使用本 Skill 内置的零依赖实时动态音效合成引擎 `scripts/sfx/render_sfx.py`**（源自 MIT 开源项目 `Shouzhuo-SFX-skill`，详见 [references/sfx-guide.md](./sfx-guide.md)）：
 
-```bash
-npm install @remotion/sfx
-```
-
-```tsx
-import { whoosh, whip, pageTurn, uiSwitch, mouseClick, shutterModern, ding, vineBoom, windowsXpError } from '@remotion/sfx';
-import { Audio, Sequence } from 'remotion';
-```
-
-- **统一音量与清晰度标准**：在 `<Sequence from={triggerFrame}><Audio src={...} volume={0.35} /></Sequence>` 中，将音量控制在 **`0.28`～`0.42`（约 `-12dB`～`-16dB`）**——既保持转场与弹卡清晰抓耳的节奏爽感，又绝不会盖过 `-17 LUFS` 口播人声或听起来炸耳；**前 10 秒预览样片也必须挂上真实音效**。
-- **按画面事件精准分类型配音（严禁全片只用一个单调音效）**：
-  - **大场景转场 / 镜头推近**：`whoosh`（丝滑气流）或 `whip`（利落快切）或 `pageTurn`（纸张/文档翻页），`volume: 0.28~0.36`；
-  - **文字动效卡弹入 / 焦点切换点亮**：`uiSwitch`（现代 UI 拨动感）或 `ding`（清脆重点提示），`volume: 0.30~0.40`；
-  - **录屏点击 / 高亮框锁定**：`mouseClick`，`volume: 0.32~0.40`；
-  - **实拍截图/证据弹出定格**：`shutterModern`（现代相机快门），`volume: 0.30~0.38`；
-  - **重磅反转/惊人数字/避坑警示**（全片克制用于 1～3 处高潮点睛）：`vineBoom`（低频重击）或 `windowsXpError`（踩雷/报错提示），`volume: 0.28~0.36`。
-- 若用户明确说“不要音效”，则全部关闭。
+1. **看动画源码实时合成（拒绝死板贴固定录音）**：
+   - 读取本片 Remotion 场景中的真实切镜时间、卡片弹入、推近、逐字打字与标注框锁定时间，结合对应的 `cubic-bezier` / `spring` 缓动曲线与移动方向（`ltr` / `rtl`），写出 `sfx_actions.json`（严格遵守：主力基底层 `whoosh`/`click`/`type` 占 70%–85%，高频中和层 `select` ≤ 25%–30%）；
+   - 运行合成命令生成 48kHz 立体声 WAV 音轨（第 3 步前 10 秒样片即需生效）：
+     ```bash
+     python scripts/sfx/render_sfx.py sfx_actions.json --out .remotion-work/public/sfx_mix.wav
+     ```
+2. **在 Remotion 顶层一键挂载**：
+   ```tsx
+   import { Audio, staticFile } from 'remotion';
+   // 音量控制在 0.30~0.42（约 -12dB ~ -16dB），清晰抓耳不盖过 -17 LUFS 口播人声
+   <Audio src={staticFile('sfx_mix.wav')} volume={0.36} />
+   ```
+3. **灵活扩展与关闭**：
+   - 若本片需要特殊氛围音效（如低频重击、快门声等），可自由按需补充 `@remotion/sfx` 或本地自定义音效；
+   - 若用户明确说“不要音效”，则全部关闭。
 
 ### 5.2 BGM 闪避与通用兼容封装
 

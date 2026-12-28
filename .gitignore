@@ -25,7 +25,11 @@ out/
 !assets/**
 keep_segments.json
 storyboard.json
+sfx_actions.json
+sfx_actions_preview.json
+*.cues.json
 preview_styles.json
+preview_subtitles.json
 preview_selection.json
 剪辑分镜表.md
 参考视频风格分析.md

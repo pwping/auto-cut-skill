@@ -24,7 +24,7 @@
 - **四级裁决优先级，个性化指令 100% 生效**：
   > **用户本次提示词显式指令** > **参考视频中用户指定的维度（为主）** > **用户提供的动效库（优先复用）** > **Skill 默认规范与 Agent 自主设计（为辅）**
 - **内置默认纯音乐 BGM + 审片页实时混音与音量直传**：全面兼容 `.mp3 / .wav / .m4a / .aac / .flac / .ogg`，默认直接加载 Skill 内置 `assets/bgm/` 曲库（纯离线零等待）；支持「不配 BGM（纯人声）」、单曲独立试听、与样片实时同步混音试听及音量调节，并自动回传真实路径与 dB 值用于成片人声闪避混音（`-24dB`）。
-- **清晰克制卡点音效（`@remotion/sfx`）**：未提供参考视频与动效库时，优先调用 Remotion 官方 CC0 音效包，以 `-12dB`～`-16dB`（`volume: 0.28~0.42`）精准卡点转场、弹卡、图标与高亮锁定，爽感清晰不盖人声。
+- **内置实时动态动作音效引擎（看动画实时合成，拒绝死板贴音）**：内置融合 MIT 开源 `Shouzhuo-SFX` 零依赖 Python 合成引擎（`Whoosh` / `Click` / `Type` / `Select`），直接读取本片动画时间轴、方向与 `cubic-bezier` / `spring` 缓动曲线，现场合成波峰精准对齐、带立体声像扫过的立体声 SFX 轨（`-12dB`～`-16dB` 清晰不盖人声）。
 - **全端兼容封装**：最终成片统一导出 `H.264 (libx264) + AAC + yuv420p`，确保微信、手机相册、剪映及各大视频平台 100% 正常播放。
 
 ---
@@ -128,7 +128,8 @@ auto-cut-skill/
 │   └── bgm/                               # 内置默认离线纯音乐曲库
 ├── references/
 │   ├── visual-rules-and-remotion.md       # 画幅安全区、动效库/参考视频规范、Remotion 组件与 SFX/BGM 混音指南
-│   └── storyboard-schema.md               # storyboard.json、剪辑分镜表.md 与 motion-preset.json 标准模板
+│   ├── storyboard-schema.md               # storyboard.json、剪辑分镜表.md 与 motion-preset.json 标准模板
+│   └── sfx-guide.md                       # 实时动态动作音效合成指南（频段分层、波峰对齐与缓动曲线映射）
 ├── templates/
 │   └── remotion-starter/                  # 数据驱动 Remotion 可复用基础模板（动态画幅/帧率、响应式字幕/PiP/标注）
 └── scripts/
@@ -141,7 +142,10 @@ auto-cut-skill/
     ├── build_preview_html.py              # 第 3 步：生成「视觉风格 × 原创字幕 × BGM」交互式审片选型页（支持 --motion-preset 一键直连）
     ├── serve_preview.py                   # 第 3 步：本地多线程审片回调服务（点击确认即回传 AI）
     ├── check_render_frames.py             # 第 3/4 步：按 storyboard.json 自动批量抽帧质检 & 导出预设视觉基准帧
-    └── validate_motion_preset.py          # 第 4 步：沉淀包硬卡点验收（动态 catalog/防断链/实体资产/独立 TS 编译）
+    ├── validate_motion_preset.py          # 第 4 步：沉淀包硬卡点验收（动态 catalog/防断链/实体资产/独立 TS 编译）
+    └── sfx/                               # 内置实时动态动作音效合成引擎（源自 Shouzhuo-SFX-skill, MIT）
+        ├── render_sfx.py                  # 读取动作时间轴与缓动曲线，实时合成立体声 SFX WAV 与 cue 表
+        └── synth/                         # Click / Type / Select / Whoosh 四个零依赖物理合成器
 ```
 
 ---
@@ -155,3 +159,9 @@ auto-cut-skill/
 | **FFmpeg / FFprobe** | 口播精剪、音频降噪/响度统一、抽帧、封装 | ~100 MB | 开源免费，本地运行 |
 | **Whisper**（`faster-whisper` / `openai-whisper`） | 中文语音识别与词级精准时间戳提取 | ~1.5–3 GB（模型） | 推荐 `large-v3-turbo` 或 `medium`，离线保护隐私 |
 | **Node.js + Remotion** | 第 3/4 步信息图动效、录屏推近、高亮框与画中画渲染 | ~30 MB + 依赖 | 开源免费，高质量视频渲染引擎 |
+
+---
+
+## 开源致谢（Acknowledgments）
+
+- 实时动态动作音效合成引擎（`scripts/sfx/`）融合自开源项目 [Shouzhuo-SFX-skill](https://github.com/Shouzhuo03/Shouzhuo-SFX-skill)（MIT License），完整许可证保留于 `scripts/sfx/LICENSE-shouzhuo-sfx.txt`。

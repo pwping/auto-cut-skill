@@ -75,8 +75,11 @@
   },
   "sfx": {
     "enabled": true,
+    "engine": "shouzhuo-sfx",
+    "actionsFile": "sfx_actions.json",
+    "volume": 0.36,
     "volumeDb": -14,
-    "note": "默认使用 @remotion/sfx，音量区间 -12dB ~ -16dB（volume 0.28~0.42），用户指定关闭时禁用"
+    "note": "默认使用内置零依赖 scripts/sfx/render_sfx.py 按动画时间轴与缓动曲线实时合成波峰对齐立体声 SFX，用户指定关闭时禁用"
   },
   "pip": {
     "hasSpeaker": true,
@@ -343,14 +346,13 @@ motion-preset/
     },
     "sfx": {
       "enabled": true,
-      "package": "@remotion/sfx",
-      "volumeRange": [0.28, 0.42],
+      "engine": "shouzhuo-sfx",
+      "volume": 0.36,
       "volumeDb": -14,
-      "mapping": {
-        "cardPop": "uiSwitch",
-        "keyEmphasis": "ding",
-        "sceneTransition": "whoosh",
-        "highlightLock": "mouseClick"
+      "profile": {
+        "whoosh": { "tone": 48, "weight": 60 },
+        "click": { "crisp": 58, "hardness": 52 },
+        "select": { "tone": 52, "select_snap": 55 }
       }
     },
     "bgm": {
