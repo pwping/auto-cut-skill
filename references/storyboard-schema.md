@@ -46,11 +46,24 @@
     "videoPath": "",
     "targetDimensions": ["motion", "transitions", "pacing", "color", "subtitle", "layout", "audio"],
     "avgCutIntervalSec": 3.5,
-    "colorPalette": { "background": "#FAF6EE", "primary": "#2563EB", "accent": "#FACC15", "text": "#111827" },
+    "colorPalette": { "background": "#FAF6EE", "surface": "#FFFFFF", "primary": "#2563EB", "accent": "#FACC15", "text": "#111827" },
+    "typographySpec": { "fontFamily": "无衬线粗黑体", "heroPx": 64, "bodyPx": 24, "lineHeight": 1.2, "letterSpacing": "-0.02em", "fontWeightBold": 900 },
+    "motionCurves": {
+      "enterBezier": [0.22, 1, 0.36, 1],
+      "exitBezier": [0.4, 0, 1, 1],
+      "springConfig": { "damping": 16, "stiffness": 170, "mass": 1 },
+      "titleEnterMs": 320,
+      "cardEnterMs": 380,
+      "staggerMs": 120
+    },
+    "elementTracks": [
+      { "element": "主标题", "trajectory": "translateY(28px -> 0) + opacity(0 -> 1)", "enterOffsetMs": 0, "durationMs": 320 },
+      { "element": "重点卡片", "trajectory": "scale(0.94 -> 1) + opacity(0 -> 1)", "enterOffsetMs": 120, "durationMs": 380 }
+    ],
     "subtitleStyle": "深色胶囊，关键词高亮",
-    "motionStyle": "轻快 spring 物理弹入 + 丝滑卡片交错入场",
     "highlightBoxStyle": "利落描边高亮框 + 周边柔和弱化",
-    "audioSfx": "清晰克制卡点音效 + 人声闪避 BGM"
+    "audioSfx": "清晰克制卡点音效 + 人声闪避 BGM",
+    "abCompareRounds": 1
   },
   "voiceoverVideo": "精剪口播-video.mp4",
   "subtitleSrt": "口播字幕文件.srt",
@@ -184,12 +197,12 @@
 - **参考视频**：`对标参考.mp4`（仅学习风格与节奏，绝不挪用原片画面）
 - **参考模式**：按用户指定维度为主，其余动效为辅（或：全维度参考）
 
-| 分析维度 | 采用状态 | 从参考视频识别到的风格特征 | 本次将如何应用到你的视频 |
+| 分析维度 | 采用状态 | 从参考视频定量逆向识别到的特征 | 本次将如何复刻落地 |
 | :--- | :--- | :--- | :--- |
-| **1. 动效与转场** | ✅ 采用为主 | 卡片带轻微回弹弹出，转场以干脆硬切 + 轻推为主，重点词用荧光笔横扫 | Remotion 中使用 `spring` 弹性入场 + 重点句荧光笔横扫标注 |
+| **1. 动效、轨迹与缓动曲线** | ✅ 采用为主 | 标题 `translateY(28->0)` 历时 `320ms`，缓动 `cubic-bezier(0.22, 1, 0.36, 1)`；卡片错峰 `120ms` 轻微回弹 `spring(16, 170)` | Remotion 中使用 `Easing.bezier(0.22, 1, 0.36, 1)` 与 `spring` 精确复现并经 A/B 对比帧校准 |
 | **2. 剪辑节奏** | ✅ 采用为主 | 平均每 `3.2 秒` 切一次画面，开头 3 秒直接抛核心结论卡片 | 按每 3～4 秒一个视觉变化点拆解分镜，开场直接出结论卡 |
-| **3. 配色与质感** | ✅ 采用为主 | 温暖米白微点阵底色 + 蓝/黄/红撞色卡片 + 利落黑描边与硬阴影 | 沿用同款浅色编辑部配色与卡片质感，清爽明快 |
-| **4. 字体与字幕** | ✅ 采用为主 | 粗体无衬线黑底白字圆角胶囊字幕，重点关键词变黄高亮 | 底部统一使用深色胶囊字幕 + 重点词黄色强调 |
+| **3. 配色与质感** | ✅ 采用为主 | 底色 `#FAF6EE` 微点阵 + 卡片 `#FFFFFF` + 主色 `#2563EB` / 强调 `#FACC15` + 利落描边与阴影 | 沿用同款精确 HEX 配色与卡片质感，A/B 对照无明显色差 |
+| **4. 字体与字幕排版** | ✅ 采用为主 | 粗体无衬线（标题 `64px/900`，行高 `1.2`）；底部黑底白字圆角胶囊，关键词 `#FACC15` 放大 | 复刻同级字号权重与底部胶囊字幕 CSS，并生成 `ref-subtitle.json` |
 | **5. 构图与人物布局** | 🔄 按用户指令覆盖 | 参考片为左下角圆形头像 + 主舞台信息图 | 沿用主舞台信息图布局；头像按你本次指令保持右上角正方形 |
 | **6. 音频与轻音效** | ➖ 沿用默认 | 转场配清脆“啵/嗖”轻音效，无重鼓点背景乐 | 在弹卡与转场节点叠加 `-14dB` 克制卡点音效，不抢人声 |
 ```
@@ -234,7 +247,7 @@ motion-preset/
 
 ```json
 {
-  "schemaVersion": "2.0",
+  "schemaVersion": "2.1",
   "meta": {
     "presetName": "<本片最终选定的风格名称>",
     "derivedFrom": "AI 原创（若基于参考视频或动效库，在此记录来源名）",
@@ -269,6 +282,9 @@ motion-preset/
     "cardTitlePx": 36,
     "bodyPx": 22,
     "numberImpactPx": 96,
+    "lineHeight": 1.25,
+    "letterSpacing": "-0.01em",
+    "fontWeightRegular": 600,
     "fontWeightBold": 900
   },
   "subtitle": {
@@ -301,7 +317,19 @@ motion-preset/
     "fullSpeakerAtOutro": true
   },
   "motion": {
+    "cubicBezier": {
+      "enter": [0.22, 1, 0.36, 1],
+      "exit": [0.4, 0, 1, 1],
+      "emphasis": [0.34, 1.56, 0.64, 1],
+      "transition": [0.65, 0, 0.35, 1]
+    },
     "springConfig": { "damping": 20, "stiffness": 110, "mass": 1 },
+    "elementTimingsMs": {
+      "titleEnterMs": 320,
+      "cardEnterMs": 380,
+      "staggerMs": 120,
+      "transitionMs": 280
+    },
     "ambientDescription": "<进场后的持续动态呼吸感描述>",
     "transitionDescription": "<镜头切场与推近节奏描述>",
     "staggerFrames": 8,
