@@ -609,6 +609,10 @@ def mux_video(video, audio, output):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("timeline", type=Path, help="JSON visual action timeline")
     parser.add_argument("--out", type=Path, required=True, help="output stereo WAV")
