@@ -33,7 +33,7 @@
   "theme": {
     "topicDirection": "根据字幕文案自动推测的解说方向（如科技教程/财经复盘/历史人文等）",
     "selectedThemeId": "style-1",
-    "selectedSubtitleStyleId": "capsule-dark",
+    "selectedSubtitleStyleId": "sub-1",
     "candidateThemes": [
       { "id": "style-1", "name": "风格A名称", "badge": "AI 原创", "desc": "推荐理由", "video": "preview-style-1.mp4", "colors": ["#FAF6EE", "#2563EB", "#FACC15"] },
       { "id": "style-2", "name": "风格B名称", "badge": "AI 原创", "desc": "推荐理由", "video": "preview-style-2.mp4", "colors": ["#F4F6FA", "#FFFFFF", "#10B981"] },
@@ -134,7 +134,7 @@
         {
           "startSec": 6.0,
           "endSec": 9.2,
-          "style": "tab-glow-box",
+          "style": "<本片自由原创并全片统一的标注风格标识>",
           "color": "#FACC15",
           "labelPosition": "auto",
           "box": { "x": 18, "y": 38, "w": 52, "h": 8 },
@@ -143,7 +143,7 @@
         {
           "startSec": 9.3,
           "endSec": 12.5,
-          "style": "tab-glow-box",
+          "style": "<本片自由原创并全片统一的标注风格标识>",
           "color": "#34D399",
           "labelPosition": "auto",
           "box": { "x": 18, "y": 54, "w": 46, "h": 8 },
@@ -172,7 +172,7 @@
 
 - **画幅与帧率**：横屏 16:9（1920×1080 @ 30fps，帧率匹配原片）
 - **人物画中画**：开启（右上角 · 正方形 `220×220px`）
-- **最终确认风格与字幕**：视觉风格 `style-1` + 字幕样式 `capsule-dark` + BGM（经第 3 步 `风格与字幕预览.html` 确认）
+- **最终确认风格与字幕**：视觉风格 `style-1` + 字幕样式 `sub-1` + BGM（经第 3 步 `风格与字幕预览.html` 确认）
 - **用户本次自定义覆盖项**：无（若用户指定了竖屏、圆形头像、放左下角等，必须在此显式列出并生效）
 - **用户动效库**：无（若提供了动效库，标明路径与主要复用的组件/动效类型）
 - **参考视频风格**：无（若有参考视频，注明以哪些指定维度为主、其余动效为辅；仅学风格，绝不挪用原片画面）
@@ -209,9 +209,9 @@
 
 ---
 
-## `motion-preset/` 完整沉淀包规范（零风格写死 · 开箱 1:1 复刻 · 自动递增防覆盖）
+## `motion-preset/` 完整沉淀包规范（零风格写死 · 满意后按需沉淀 · 自动递增防覆盖）
 
-第 4 步全片渲染并抽帧验收通过后（无论用户选了参考复刻还是 AI 原创），必须在当前工作目录自动生成独立的 **`motion-preset/`** 目录（若已存在则自动递增为 **`motion-preset-1/`**、**`motion-preset-2/`**……**严禁修改或覆盖用户原有动效库**），并通过 `python scripts/validate_motion_preset.py --preset-dir <目录> --node-modules .remotion-work/node_modules` 强校验。
+第 4 步全片渲染并抽帧验收交付后，**先询问用户对成片是否满意以及是否需要沉淀风格包**；仅在用户明确确认需要沉淀后，在当前工作目录生成独立的 **`motion-preset/`** 目录（若已存在则自动递增为 **`motion-preset-1/`**、**`motion-preset-2/`**……**严禁修改或覆盖用户原有动效库**），并通过 `python scripts/validate_motion_preset.py --preset-dir <目录> --node-modules .remotion-work/node_modules` 强校验。
 
 ### 标准目录结构（只固定协议，绝不写死具体风格与组件名——本片实际用了啥就沉啥）
 
@@ -288,23 +288,19 @@ motion-preset/
     "fontWeightBold": 900
   },
   "subtitle": {
-    "styleId": "keyword-highlight",
-    "name": "关键词高亮",
+    "styleId": "<本片最终选定的字幕风格标识>",
+    "name": "<字幕风格名称>",
     "stripTrailingPunctuation": true,
     "keepInlinePunctuation": true,
     "maxCharsPerLine": 16,
     "bottomOffset": "5.5%",
     "portraitBottomOffset": "22%",
-    "containerBg": "rgba(17, 24, 39, 0.94)",
-    "textColor": "#FFFFFF",
-    "keywordColor": "#FACC15",
-    "keywordScale": 1.12,
+    "previewCss": "<完整字幕 CSS，供下次预览页 1:1 复现>",
     "refSubtitleFile": "ref-subtitle.json"
   },
   "highlight": {
-    "uniqueStyle": "popout-spotlight",
-    "color": "#34D399",
-    "borderWidthPx": 3,
+    "uniqueStyle": "<本片全片统一的标注风格标识>",
+    "description": "<本片原创或复刻的标注形态与动效描述>",
     "adaptiveLabelPlacement": "auto (y < 14% 自动切 bottom)",
     "exclusiveRule": "全片全局统一只用这一种标注样式，且严格互斥（上一个消失下一个才出现）"
   },

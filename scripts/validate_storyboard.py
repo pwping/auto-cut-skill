@@ -18,12 +18,6 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
-RECOMMENDED_STYLES = {
-    "popout-spotlight",
-    "neon-glow-frame",
-    "tab-glow-box",
-}
-
 
 def resolve_asset(base_dir: Path, raw_path: str) -> Path:
     p = Path(raw_path)
@@ -172,7 +166,7 @@ def main() -> None:
 
             if not isinstance(style, str) or not style.strip():
                 errors.append(
-                    f"场景 [{sid}] highlight #{idx+1} 缺少 style 描述（可使用推荐样式 {sorted(RECOMMENDED_STYLES)} 或参考/原创标注样式名）。"
+                    f"场景 [{sid}] highlight #{idx+1} 缺少非空 style 标识（请按本片视觉风格自由命名并全片统一）。"
                 )
             else:
                 used_styles.add(style.strip())

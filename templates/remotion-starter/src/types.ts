@@ -1,14 +1,5 @@
-export type SubtitleStyleId =
-  | 'capsule-dark'
-  | 'keyword-highlight'
-  | 'clean-outline'
-  | 'editorial-bar'
-  | (string & {});
-
-export type DefaultHighlightStyle =
-  | 'popout-spotlight'
-  | 'neon-glow-frame'
-  | 'tab-glow-box';
+export type SubtitleStyleId = string;
+export type HighlightStyleId = string;
 
 export type PiPPosition = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';
 export type PiPShape = 'square' | 'rounded' | 'circle';
@@ -33,7 +24,7 @@ export interface PiPConfig {
 export interface HighlightItem {
   startSec: number;
   endSec: number;
-  style: DefaultHighlightStyle | string;
+  style: HighlightStyleId;
   color?: string;
   label?: string;
   labelPosition?: 'auto' | 'top' | 'bottom' | 'right';

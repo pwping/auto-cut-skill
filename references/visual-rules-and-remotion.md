@@ -80,7 +80,7 @@
        --output .ref-frames/compare_ab_01.jpg
      ```
    - 用 `read_file` 亲眼核对左右对比图中的**底色色温、字号字重对比度、卡片圆角与阴影、动效位移与字幕质感**，有明显偏差立即原地修代码重渲（1～2 轮精修），达标后再把预览页发给用户！
-   - 若用户最终拍板定版，第 4 步将把这套精确的 `cubicBezier` / `spring` / 排版 / 配色与纯净组件全量沉淀进 `motion-preset*/`，下次剪视频直接代码级 1:1 复刻。
+   - 若用户对第 4 步完整成片满意并确认需要沉淀，再把这套精确的 `cubicBezier` / `spring` / 排版 / 配色与纯净组件全量沉淀进 `motion-preset*/`，下次剪视频直接代码级 1:1 复刻。
 
 ---
 
@@ -95,9 +95,12 @@
    - 优先从软件官网、官方 Press/Brand Kit 或 `Simple Icons`（开源品牌 SVG 库）获取真实官方图标，存入 `assets/icons/`。
    - **严禁**使用 AI 随手画的仿制图标或无关通用图标替代。
 
-### 无版权争议素材（铁律 2 · 克制按需使用，严禁土味拼图）
-- **核心原则：优先用 Remotion 信息图动效表达概念、数据、对比、清单和结论，不要为了“填满画面”去乱贴无关网图**（严禁贴 3D 大字 AI、绿光键盘挂铁锁、地球夜景、机房服务器、咖啡配日历等过时营销号图库照）。
-- 仅当口播明确涉及真实实景/人物/新闻场景时，才从 Pexels、Pixabay、Unsplash、Wikimedia Commons 精选高审美无版权商用素材存入 `assets/stock/`，严禁下载带水印图片。
+### 高审美空镜与无版权 B-roll 选材规范（铁律 2 · 语义贴合 + 风格统一）
+- **动态信息图与空镜/B-roll 两条腿走路**：数据、逻辑、对比、流程、清单与观点用 Remotion 信息图动效打透；情绪铺垫、故事场景、行业实景与视觉呼吸感段落，主动从 Pexels、Pixabay、Unsplash、Wikimedia Commons 精选高审美无版权商用空镜 / B-roll 存入 `assets/stock/`。
+- **空镜 / B-roll 三条铁标准**：
+  1. **强贴合文案语义**：画面主体必须精准呼应当前这句口播讲的事物、动作或情绪，严禁贴无关的土味营销号图库照（如 3D 大字 AI、绿光键盘挂铁锁、地球夜景、机房服务器等）；
+  2. **强统一视频整体风格**：所选素材的**色调冷暖、明暗基调、构图极简/浓郁质感、横竖画幅**必须与当前视频整体风格一致，接入 Remotion 后配合契合本片风格的轻调色/柔光遮罩/窗口载体与缓慢推拉运镜，绝不出现“视频很精致但插进来的 B-roll 画风突兀”的割裂感；
+  3. **严禁水印与低清模糊**：只选高清无水印素材。
 
 ---
 
@@ -107,9 +110,9 @@
 
 - `templates/remotion-starter/src/Root.tsx`：通过 `calculateMetadata` 从 `storyboard.json` 动态计算 `width`、`height`、`fps` 和 `durationInFrames`。
 - `templates/remotion-starter/src/utils/timing.ts`：提供 `secToFrameRange(startSec, endSec, fps)` 精确无缝计算每个 `<Sequence>` 的 `from` 与 `durationInFrames`（使用 `Math.round(end * fps) - Math.round(start * fps)` 彻底消灭 1 帧闪烁/重叠），以及 `getSafeAreaPadding` 自动计算横竖屏安全区。
-- `templates/remotion-starter/src/components/SubtitleBar.tsx`：与 `build_preview_html.py` 的 4 款字幕样式 1:1 对齐，支持动态传入 `keywords`、自动适配横竖屏位置与字号、允许自动换行绝不 `nowrap` 溢出。
+- `templates/remotion-starter/src/components/SubtitleBar.tsx`：纯技术底座字幕容器（零预设皮肤），负责时间轴精确同步、行尾标点清理、横竖屏安全区定位、自动换行与关键词分段，具体视觉样式完全由本片自由设计传入。
 - `templates/remotion-starter/src/components/SpeakerPiP.tsx`：完整实现 `PiPConfig`（四角位置、三种形状、自定义尺寸与安全区避让）。
-- `templates/remotion-starter/src/components/MediaHighlight.tsx`：内置 3 种默认发光标注样式，支持上沿 `y < 14%` 自动切 `bottom` 防裁切。
+- `templates/remotion-starter/src/components/MediaHighlight.tsx`：纯定位与防裁切标注锚点容器（零预设皮肤），自动判断上沿 `y < 14%` 建议 `bottom`，具体标注形态完全由本片自由原创设计。
 
 ### 4.1 录屏一上来即推近操作处（铁律 4）
 切入录屏的前 10–15 帧内平滑推近到目标操作焦点 `(focusX%, focusY%)`：
@@ -154,18 +157,9 @@ export const ZoomScreen: React.FC<{
   2. 同一场景内切换不同录屏片段时，每个 `<OffthreadVideo startFrom={...} />` **必须包裹在独立的 `<Sequence from={...}>` 中**，确保内部帧号归零，严禁三元切换导致 `startFrom + 当前帧` 叠加跑偏。
   3. 标注框靠近图片顶部（`y < 14%`）时，标签自动切到框底外侧（`labelPosition="auto"` 已内置此逻辑），防止被顶栏或 `overflow: hidden` 裁切。
 
-#### 默认 3 种高审美画面本体标注样式（无参考视频与动效库时优先选用）
-
-| 样式 (`style`) | 参考色板 | 视觉与动效实现要点 |
-| :--- | :--- | :--- |
-| `popout-spotlight` | 翡翠青绿 `#34D399` | 周边柔和压暗（`rgba(17,24,39,0.34)`），目标区域微微浮起并带翡翠青绿细描边 + 柔和外发光，清透高级 |
-| `neon-glow-frame` | 科技电光蓝 `#3B82F6` | 利落圆角矩形细框 + 内外电光蓝霓虹柔光（`boxShadow`），干净克制、科技感强 |
-| `tab-glow-box` | 暖金黄 `#FACC15`（单点）/ 翡翠绿 `#34D399` vs 珊瑚橙 `#FB7185`（对比） | 细发光圆角框 + **贴边实色圆角小标签**（自动防上沿裁切），单点聚焦与左右对比都极佳 |
-
-> **全片统一与风格自适应原则**：
-> 1. **全片唯一标注样式（严禁混用）**：选定其中某一种标注样式后，**整支视频的所有画面标注必须统一使用这一种样式**（由 `validate_storyboard.py` 自动拦截）。
-> 2. **风格自适应兜底**：如果当前口播视频的整体视觉风格与上述 3 种默认标注不搭（例如复古纸张、极简国风等），可根据当前视频整体风格**当场原创设计**一种契合的标注方式，并同样全片统一使用。
-
+#### 画面本体标注的自由设计与全片统一原则（零预设、零暗示）
+- **完全自由原创**：若提供了参考视频或动效库，直接忠实复刻其标注形态；无参考时，**不做任何默认样式限制或暗示**，由模型根据当前视频的整体视觉气质与题材自由原创最合适的标注形式与动效（依托 `templates/remotion-starter/src/components/MediaHighlight.tsx` 锚点容器实现缩放跟随与上沿防裁切）。
+- **全片唯一标注风格（严禁混用）**：一旦为本片设计定下标注风格，**整支视频的所有画面标注必须保持视觉语言一致**（`style` 标识全片统一，由 `validate_storyboard.py` 自动拦截混用）。
 - **互斥校验**：所有 `<MediaHighlight />` 必须通过**严格互不重叠**的 `<Sequence from={from} durationInFrames={durationInFrames}>` 挂载，渲染前由 `validate_storyboard.py` 校验 `nextBox.startSec >= prevBox.endSec`。
 - **同步文字列表单点高亮**：若旁边配有解说文字清单，强调哪一行只点亮该行，其余行弱化（如 `opacity: 0.35`）。
 
@@ -182,27 +176,36 @@ export interface PiPConfig {
 - `borderRadius` 映射：`square -> 10px`，`rounded -> 24px`，`circle -> 50%`。
 - 当用户在提示词里明确要求（如“头像放左下角圆形”或“不要头像”）时，直接覆写 `storyboard.json` 中的 `pip` 对象（并由 `validate_storyboard.py` 核验落位）。
 
-### 4.4 自适应 3 选 1 视觉风格、4 款默认字幕样式与 10 秒 HTML 预览渲染（铁律 1 & 2）
+### 4.4 零预设自由设计：视觉风格、动效、候选字幕与 10 秒 HTML 预览渲染（铁律 1 & 2）
 
-#### 1) 严禁写死风格、拒绝廉价 AI 模板、严禁换皮敷衍
-先读 `口播字幕文件.srt` 判断解说方向、情绪与受众，**每次都从当前题材从零构思 3 套独立视觉组件**：
-- 默认优先清爽明快浅色系；若题材本身强契合深色（如代码终端演示、游戏/影视/硬件评测）或用户显式要求暗黑风，允许提供 1 套高质感深色方案；**一律禁止廉价荧光蓝紫 AI 模板**。
+#### 1) 零样式预设、拒绝廉价模板、严禁换皮敷衍
+先读 `口播字幕文件.srt` 判断解说方向、情绪与受众，**每次都从当前题材从零构思 3 套独立视觉方案与多套差异化字幕方案（不做任何默认配色、默认明暗、默认字幕款式或默认动效手法的限制与暗示）**：
 - **代码级防换皮硬约束 + 全片一致**：开场与实证场景必须拆分为 3 个独立布局组件（去色成黑白线框图仍一眼可辨）；用户选定后，**10 秒之后的全片中后段场景也必须延续该套风格的构图语法与动态质感，严禁前 10 秒精装、10 秒后退化成换皮模板**。
-- **画面饱满与持续动态**：主舞台禁止上下大片留白挤成干瘪横条，每个镜头进场后必须包含克制的持续呼吸动态（底纹/光晕微移、流光、波纹/波形、镜头微推等），杜绝进场即定格的 PPT 感。
+- **画面饱满与持续动态**：主舞台禁止上下大片留白挤成干瘪横条，每个镜头进场后必须包含克制的持续呼吸动态，杜绝进场即定格的 PPT 感。
 - **发预览前与成片后双阶段强制自动抽帧自检**：使用 `scripts/check_render_frames.py` 分别在第 3 步样片与第 4 步全片渲染后批量抽帧并用 `read_file` 逐帧亲眼验收，不合格原地返工重渲并透明汇报自查次数与修复清单。
 
-3 套方案必须在以下 **4 个维度** 真正拉开肉眼可辨的差异：
+3 套视觉方案必须在以下 **4 个维度** 真正拉开肉眼可辨的差异：
 1. **空间构图与视觉重心不同**：三套方案的画面分区比例、主次留白与视线动线不能雷同；
 2. **信息表达与文字动效机制不同**：每套方案独立设计文字出场、重点强调与数据/观点呈现的动效语言；
 3. **动画节奏与物理缓动气质不同**：三套方案在运动速度、弹性张力与镜头转场手感上呈现截然不同的节奏性格；
 4. **素材载体包装与材质肌理不同**：画布底纹、边界质感、光影层次与真实素材的封装形态各自成体系。
 
-#### 2) 默认 4 款高颜值字幕样式（`build_preview_html.py` 与 `SubtitleBar.tsx` 1:1 一致；默认去行尾标点）
-若用户未指定字幕样式且无参考视频/动效库，同步提供以下 4 款供挑选：
-1. **`capsule-dark`（深色胶囊）**：`rgba(17,24,39,0.94)` 全圆角胶囊（`borderRadius: 999`）+ 粗体白字，通用百搭。
-2. **`keyword-highlight`（关键词高亮）**：深墨圆角底框（`borderRadius: 16` + 微金描边）+ 自动将英文、数字与当前视频动态传入的 `highlightKeywords` 以亮黄 `#FACC15` 加粗放大强调。
-3. **`clean-outline`（无框描边）**：透明无底框不挡画面 + 粗体白字 + 深色利落描边与投影，现代网感强。
-4. **`editorial-bar`（编辑部亮条）**：米白半透明磨砂底条（`rgba(250,247,240,0.95)`）+ 深墨粗字 + 左侧强调色竖条（`7px`）与柔和阴影，高级杂志质感。
+#### 2) 候选字幕样式完全自由设计（通过 `preview_subtitles.json` 驱动预览与成片 1:1 一致）
+本 Skill **不预设、不暗示任何默认字幕款式**。无参考时由模型根据本片题材与风格自由原创 2～4 款差异化候选字幕（有参考视频/动效库时将参考字幕置顶第 1 位，再自由原创 2～3 款供对比），写入 `preview_subtitles.json` 传给 `build_preview_html.py`：
+```json
+[
+  {
+    "id": "<自定义英文标识>",
+    "name": "<中文名称>",
+    "badge": "AI 原创",
+    "desc": "<简短设计说明>",
+    "keywordHighlight": true,
+    "keywordColor": "<可选强调色>",
+    "css": "<完整字幕 CSS，预览页直接 1:1 实时渲染>"
+  }
+]
+```
+Remotion 成片渲染时直接用 `SubtitleBar` 组件（通过 `boxStyle` / `keywordStyle` / `renderSubtitle`）1:1 复现用户选中的那一款字幕设计。
 
 #### 3) 第 3 步前 10 秒渲染与 HTML 生成命令
 Remotion 入口组件接收解耦 Props：`{ themeId, subtitleStyleId, hideSubtitle, highlightKeywords, storyboard, subtitles }`。第 3 步按实际帧率仅渲染前 10 秒（例如 `fps=30` 用 `--frames=0-299`，`fps=60` 用 `--frames=0-599`）且置 `hideSubtitle: true`：
@@ -217,9 +220,10 @@ python scripts/check_render_frames.py --video preview-style-1.mp4 --storyboard s
 python scripts/check_render_frames.py --video preview-style-2.mp4 --storyboard storyboard.json --prefix s2 --out-dir .render-check
 python scripts/check_render_frames.py --video preview-style-3.mp4 --storyboard storyboard.json --prefix s3 --out-dir .render-check
 
-# 生成双击即开的「3 风格 × 4 字幕 × BGM」交互式预览选型页（注入当前视频专属关键词；若复刻 motion-preset 追加 --motion-preset <目录>）
+# 生成交互式预览选型页（传入本片原创的 preview_subtitles.json；若复刻 motion-preset 追加 --motion-preset <目录>）
 python scripts/build_preview_html.py \
   --styles-json preview_styles.json \
+  --subtitle-styles-json preview_subtitles.json \
   --srt 口播字幕文件.srt \
   --topic "<解说方向>" \
   --aspect 16:9 \

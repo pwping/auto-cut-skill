@@ -73,32 +73,12 @@ def safe_json_for_script(obj: Any) -> str:
     return raw.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
-DEFAULT_SUBTITLE_STYLES = [
-    {
-        "id": "capsule-dark",
-        "name": "深色胶囊",
-        "badge": "默认",
-        "desc": "深墨全圆角胶囊配粗体白字，全场景清晰易读",
-    },
-    {
-        "id": "keyword-highlight",
-        "name": "关键词高亮",
-        "badge": "默认",
-        "desc": "深墨微金边底框，英文/数字与核心词暖黄放大强调",
-    },
-    {
-        "id": "clean-outline",
-        "name": "无框描边",
-        "badge": "默认",
-        "desc": "透明无底不挡画面，粗白字配深色利落描边",
-    },
-    {
-        "id": "editorial-bar",
-        "name": "编辑部亮条",
-        "badge": "默认",
-        "desc": "米白磨砂底条配左侧强调色竖线，杂志排版质感",
-    },
-]
+MINIMAL_FALLBACK_SUBTITLE = {
+    "id": "basic-fallback",
+    "name": "基础字幕",
+    "desc": "未传入自定义字幕方案时的中性兜底样式",
+    "css": "color: #ffffff; font-size: clamp(15px, 2.0vw, 24px); padding: 4px 12px; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);",
+}
 
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -205,53 +185,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .sub-text.visible { display: inline-block; }
 
-  .sub-style-capsule-dark .sub-text {
-    background: rgba(17, 24, 39, 0.94);
-    color: #ffffff;
-    font-size: clamp(14px, 2.0vw, 24px);
-    padding: 7px 22px;
-    border-radius: 999px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-    letter-spacing: 0.3px;
-  }
-  .sub-style-keyword-highlight .sub-text {
-    background: rgba(17, 24, 39, 0.94);
-    color: #ffffff;
-    font-size: clamp(14px, 2.0vw, 24px);
-    padding: 7px 22px;
-    border-radius: 12px;
-    border: 1.5px solid rgba(250, 204, 21, 0.38);
-    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.3);
-    letter-spacing: 0.3px;
-  }
-  .sub-style-keyword-highlight .kw {
-    color: #facc15;
-    font-size: 1.12em;
-    font-weight: 900;
-    padding: 0 2px;
-  }
-  .sub-style-clean-outline .sub-text {
-    background: transparent;
-    color: #ffffff;
-    font-size: clamp(17px, 2.3vw, 28px);
-    font-weight: 900;
-    padding: 4px 10px;
-    -webkit-text-stroke: 1.5px #111827;
-    paint-order: stroke fill;
-    text-shadow: 0 3px 0 #111827, 0 6px 16px rgba(0, 0, 0, 0.45);
-    letter-spacing: 0.5px;
-  }
-  .sub-style-editorial-bar .sub-text {
-    background: rgba(250, 247, 240, 0.95);
-    backdrop-filter: blur(10px);
-    color: #111827;
-    font-size: clamp(14px, 1.95vw, 23px);
-    padding: 7px 20px;
-    border-radius: 10px;
-    border-left: 6px solid #2563eb;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
-  }
-  __REF_SUB_CSS__
+  __DYNAMIC_SUB_CSS__
 
   .floating-dock {
     width: 100%;
@@ -555,7 +489,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </head>
 <body>
 <main class="gallery">
-  <div id="videoBox" class="frame sub-style-capsule-dark">
+  <div id="videoBox" class="frame">
     <video id="player" playsinline loop></video>
     <div class="sub-layer">
       <div id="subText" class="sub-text"></div>
@@ -750,7 +684,7 @@ function updateSubtitle() {
   const hit = SUBTITLES.find((s) => t >= s.start && t <= s.end);
   if (hit) {
     const sb = SUBTITLE_STYLES[selectedSubIdx];
-    if (sb && (sb.id === "keyword-highlight" || sb.keywordHighlight)) {
+    if (sb && sb.keywordHighlight) {
       subText.innerHTML = formatKeywordHtml(hit.text);
     } else {
       subText.textContent = hit.text;
@@ -1278,7 +1212,7 @@ def load_motion_preset_defaults(preset_arg: str) -> Dict[str, Any]:
             "name": sub_cfg.get("name", "参考复刻字幕"),
             "desc": "复刻自 motion-preset 风格包",
             "badge": "参考复刻",
-            "keywordHighlight": bool(sub_cfg.get("styleId") == "keyword-highlight" or sub_cfg.get("keywordColor")),
+            "keywordHighlight": bool(sub_cfg.get("keywordHighlight") or sub_cfg.get("keywordColor")),
             "keywordColor": sub_cfg.get("keywordColor", "#facc15"),
             "css": " ".join(css_parts),
         }
@@ -1329,11 +1263,15 @@ def main() -> None:
         default="",
         help="可选：motion-preset 预设包目录（一键自动加载其 ref-subtitle.json、assets/bgm/ 及初始音量，并置顶打标「参考复刻」）",
     )
-    parser.add_argument("--subtitle-styles-json", default="", help="可选：完全自定义字幕样式列表 JSON")
+    parser.add_argument(
+        "--subtitle-styles-json",
+        default="",
+        help="模型按本片题材自由原创设计的候选字幕样式列表 JSON（每项含 id/name/desc/css，可选 keywordHighlight/keywordColor/keywordCss）",
+    )
     parser.add_argument(
         "--ref-subtitle-json",
         default="",
-        help="可选：参考视频/动效库提取的字幕样式 JSON（含 id/name/desc/css），置顶第 1 项并打标「参考复刻」，保留 4 款默认字幕",
+        help="可选：参考视频/动效库提取的字幕样式 JSON（含 id/name/desc/css），置顶第 1 项并打标「参考复刻」",
     )
     parser.add_argument("--bgm-dir", default="", help="可选：内置/本地 BGM 目录（默认自动读取 skill 根目录下的 assets/bgm/）")
     parser.add_argument("--ref-bgm", default="", help="可选：参考视频或动效库提取的 BGM 音频路径（自动置顶排第 1 位）")
@@ -1444,11 +1382,11 @@ def main() -> None:
         else:
             bgm_options = [no_bgm] + bgm_options
 
-    ref_sub_css = ""
+    sub_styles: List[Dict[str, Any]] = []
     if args.subtitle_styles_json:
-        sub_styles = json.loads(Path(args.subtitle_styles_json).resolve().read_text(encoding="utf-8"))
-    else:
-        sub_styles = [dict(x) for x in DEFAULT_SUBTITLE_STYLES]
+        loaded = json.loads(Path(args.subtitle_styles_json).resolve().read_text(encoding="utf-8"))
+        if isinstance(loaded, list):
+            sub_styles = [dict(x) for x in loaded if isinstance(x, dict)]
 
     ref_sub_obj: Dict[str, Any] | None = None
     if args.ref_subtitle_json:
@@ -1463,16 +1401,27 @@ def main() -> None:
             ref_id = f"ref-{ref_id}"
         ref_sub_obj["id"] = ref_id
         ref_sub_obj.setdefault("badge", "参考复刻")
-        css_blocks: List[str] = []
-        if ref_sub_obj.get("css"):
-            css_blocks.append(f".sub-style-{ref_id} .sub-text {{ {ref_sub_obj['css']} }}")
-        if ref_sub_obj.get("keywordHighlight"):
-            kw_color = ref_sub_obj.get("keywordColor", "#facc15")
-            css_blocks.append(
-                f".sub-style-{ref_id} .kw {{ color: {kw_color}; font-size: 1.12em; font-weight: 900; padding: 0 2px; }}"
-            )
-        ref_sub_css = "\n  ".join(css_blocks)
         sub_styles = [ref_sub_obj] + sub_styles
+
+    if not sub_styles:
+        sub_styles = [dict(MINIMAL_FALLBACK_SUBTITLE)]
+
+    # 动态生成所有候选字幕的 CSS（零预设、零限制，100% 忠实呈现模型自由设计的任意样式）
+    css_blocks: List[str] = []
+    for idx, sb in enumerate(sub_styles, start=1):
+        sid = re.sub(r"[^A-Za-z0-9_-]", "-", str(sb.get("id") or f"sub-{idx}")).strip("-") or f"sub-{idx}"
+        sb["id"] = sid
+        if sb.get("css"):
+            css_blocks.append(f".sub-style-{sid} .sub-text {{ {sb['css']} }}")
+        if sb.get("keywordHighlight"):
+            if sb.get("keywordCss"):
+                css_blocks.append(f".sub-style-{sid} .kw {{ {sb['keywordCss']} }}")
+            else:
+                kw_color = sb.get("keywordColor", "#facc15")
+                css_blocks.append(
+                    f".sub-style-{sid} .kw {{ color: {kw_color}; font-size: 1.12em; font-weight: 900; padding: 0 2px; }}"
+                )
+    dynamic_sub_css = "\n  ".join(css_blocks)
 
     subtitles = load_srt_preview(Path(args.srt).resolve(), max_sec=args.duration + 0.5)
     keywords = load_highlight_keywords(args.keywords, args.keywords_json)
@@ -1494,7 +1443,7 @@ def main() -> None:
         .replace("__FRAME_MAX_WIDTH__", frame_max_width)
         .replace("__SUB_BOTTOM__", sub_bottom)
         .replace("__INIT_BGM_VOL__", str(init_bgm_vol))
-        .replace("__REF_SUB_CSS__", ref_sub_css)
+        .replace("__DYNAMIC_SUB_CSS__", dynamic_sub_css)
         .replace("__TOPIC_DIRECTION__", html_lib.escape(args.topic))
         .replace("__PREVIEW_DURATION__", f"{args.duration:g}")
         .replace("__PREVIEW_DURATION_FMT__", format_mmss(args.duration))
