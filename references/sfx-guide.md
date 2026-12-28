@@ -54,7 +54,7 @@
 ### 4.1 编写 `sfx_actions.json`（由 Agent 读取本片 Remotion 动画代码精确生成）
 ```json
 {
-  "duration_sec": 10.0,
+  "duration_sec": 15.0,
   "sample_rate": 48000,
   "profile": {
     "whoosh": { "tone": 48, "weight": 60 },
@@ -73,7 +73,7 @@
 
 ### 4.2 实时合成立体声 SFX 音轨
 ```bash
-# 第 3 步（前 10 秒预览样片）：将 duration_sec 设为 10.0 合成 10 秒 SFX 轨
+# 第 3 步（前 15 秒预览样片）：将 duration_sec 设为 15.0 合成 15 秒 SFX 轨
 python scripts/sfx/render_sfx.py sfx_actions_preview.json --out .remotion-work/public/sfx_mix.wav
 
 # 第 4 步（正式全片）：按全片真实时长合成完整 SFX 轨

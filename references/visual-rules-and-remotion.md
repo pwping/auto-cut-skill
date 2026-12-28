@@ -1,6 +1,6 @@
 # 第 3～4 步：视觉编排规范与 Remotion 渲染指南
 
-本文件作为 `SKILL.md` 第 3 步（10 秒样片选风格）与第 4 步（正式渲染成片）的技术参考，确保最终成片严格落实**八条剪辑铁律**、数据驱动架构与画幅安全区规范。
+本文件作为 `SKILL.md` 第 3 步（15 秒样片选风格）与第 4 步（正式渲染成片）的技术参考，确保最终成片严格落实**八条剪辑铁律**、数据驱动架构与画幅安全区规范。
 
 ---
 
@@ -71,7 +71,7 @@
    - **缓动曲线映射**：将观察到的加减速曲线直接量化为 `Cubic-Bezier` 四元组（在 Remotion 中通过 `Easing.bezier(x1, y1, x2, y2)` 配合 `interpolate` 精准复现，带回弹则映射为 `spring({ damping, stiffness, mass })`）；
    - **六维度同步映射**：同时记录构图布局、字幕样式 CSS、画面标注形态与音频 SFX/BGM 风格，并按 `references/storyboard-schema.md` 模板输出人类可读表格 **`参考视频风格分析.md`**。
 4. **第 4 步：Remotion 参数化复刻 + 左右 A/B 对照精修闭环**：
-   - 将复刻风格直接写成 Remotion 纯净单风格参数化组件，渲染第 3 步前 10 秒复刻样片（`preview-style-1.mp4`）；
+   - 将复刻风格直接写成 Remotion 纯净单风格参数化组件，渲染第 3 步前 15 秒复刻样片（`preview-style-1.mp4`）；
    - 运行 `compare` 将参考视频代表帧与我方复刻样片**同动效相位/同视觉维度**的帧拼成左右 A/B 对比图（不是死扣同一秒，而是对照“开场稳定帧 / 标题进场中段 / 证据标注帧 / 字幕同屏帧”）：
      ```bash
      python scripts/analyze_ref_video.py compare \
@@ -148,9 +148,9 @@ export const ZoomScreen: React.FC<{
 };
 ```
 
-### 4.2 素材画面本体标注 & 框体互斥（铁律 5 · 严禁漏标）
+### 4.2 结合通篇文案「克制按需标注」& 框体互斥（铁律 5 · 拒绝多余乱标）
 
-**强制定位流程**：当口播讲到截图/录屏里的某个具体按钮、下拉菜单、金额或代码行时，写代码前必须先运行 `scripts/locate_frames.py` 并用 `read_file` 查看网格定位图，读出目标百分比坐标 `{ x, y, w, h }`，**绝不允许只在旁边的文字卡片里高亮而让素材画面本身光秃秃无标注**（若纯属氛围/全览图确实无需标注，在 `storyboard.json` 场景中显式标记 `"highlightRequired": false`）。
+**核心原则**：是否标注由模型结合通篇文案与画面语境自主判断，**绝不是每个页面、每个素材都要标注**。仅当文案确需指向画面局部重点、或标注能真正帮观众看清信息时，先运行 `scripts/locate_frames.py` 用 `read_file` 读出精确局部坐标 `{ x, y, w, h }` 再做克制标注；若画面本身已完整清晰表达意图，绝不画蛇添足乱加框或遮挡主体。
 
 - **防偏移核心规则**：
   1. 标注层 `<MediaHighlight />` **必须挂载在素材同一个 `transform: scale(...)` 容器内部**，保证录屏推近（Zoom-in）时标注死死咬住目标不跑偏。
@@ -176,11 +176,11 @@ export interface PiPConfig {
 - `borderRadius` 映射：`square -> 10px`，`rounded -> 24px`，`circle -> 50%`。
 - 当用户在提示词里明确要求（如“头像放左下角圆形”或“不要头像”）时，直接覆写 `storyboard.json` 中的 `pip` 对象（并由 `validate_storyboard.py` 核验落位）。
 
-### 4.4 零预设自由设计：视觉风格、动效、候选字幕与 10 秒 HTML 预览渲染（铁律 1 & 2）
+### 4.4 零预设自由设计：视觉风格、动效、候选字幕与 15 秒 HTML 预览渲染（铁律 1 & 2）
 
 #### 1) 零样式预设、拒绝廉价模板、严禁换皮敷衍
 先读 `口播字幕文件.srt` 判断解说方向、情绪与受众，**每次都从当前题材从零构思 3 套独立视觉方案与多套差异化字幕方案（不做任何默认配色、默认明暗、默认字幕款式或默认动效手法的限制与暗示）**：
-- **代码级防换皮硬约束 + 全片一致**：开场与实证场景必须拆分为 3 个独立布局组件（去色成黑白线框图仍一眼可辨）；用户选定后，**10 秒之后的全片中后段场景也必须延续该套风格的构图语法与动态质感，严禁前 10 秒精装、10 秒后退化成换皮模板**。
+- **代码级防换皮硬约束 + 全片一致**：开场与实证场景必须拆分为 3 个独立布局组件（去色成黑白线框图仍一眼可辨）；用户选定后，**15 秒之后的全片中后段场景也必须延续该套风格的构图语法与动态质感，严禁前 15 秒精装、15 秒后退化成换皮模板**。
 - **画面饱满与持续动态**：主舞台禁止上下大片留白挤成干瘪横条，每个镜头进场后必须包含克制的持续呼吸动态，杜绝进场即定格的 PPT 感。
 - **发预览前与成片后双阶段强制自动抽帧自检**：使用 `scripts/check_render_frames.py` 分别在第 3 步样片与第 4 步全片渲染后批量抽帧并用 `read_file` 逐帧亲眼验收，不合格原地返工重渲并透明汇报自查次数与修复清单。
 
@@ -207,13 +207,13 @@ export interface PiPConfig {
 ```
 Remotion 成片渲染时直接用 `SubtitleBar` 组件（通过 `boxStyle` / `keywordStyle` / `renderSubtitle`）1:1 复现用户选中的那一款字幕设计。
 
-#### 3) 第 3 步前 10 秒渲染与 HTML 生成命令
-Remotion 入口组件接收解耦 Props：`{ themeId, subtitleStyleId, hideSubtitle, highlightKeywords, storyboard, subtitles }`。第 3 步按实际帧率仅渲染前 10 秒（例如 `fps=30` 用 `--frames=0-299`，`fps=60` 用 `--frames=0-599`）且置 `hideSubtitle: true`：
+#### 3) 第 3 步前 15 秒渲染与 HTML 生成命令
+Remotion 入口组件接收解耦 Props：`{ themeId, subtitleStyleId, hideSubtitle, highlightKeywords, storyboard, subtitles }`。第 3 步按实际帧率仅渲染前 15 秒（例如 `fps=30` 用 `--frames=0-449`，`fps=60` 用 `--frames=0-899`）且置 `hideSubtitle: true`：
 ```bash
-# 按实际 fps 渲染前 10 秒样片（以 30fps 为例，60fps 则为 0-599）
-npx remotion render src/index.ts MainVideo preview-style-1.mp4 --frames=0-299 --props=props-1.json --codec=h264 --pixel-format=yuv420p
-npx remotion render src/index.ts MainVideo preview-style-2.mp4 --frames=0-299 --props=props-2.json --codec=h264 --pixel-format=yuv420p
-npx remotion render src/index.ts MainVideo preview-style-3.mp4 --frames=0-299 --props=props-3.json --codec=h264 --pixel-format=yuv420p
+# 按实际 fps 渲染前 15 秒样片（以 30fps 为例，60fps 则为 0-899）
+npx remotion render src/index.ts MainVideo preview-style-1.mp4 --frames=0-449 --props=props-1.json --codec=h264 --pixel-format=yuv420p
+npx remotion render src/index.ts MainVideo preview-style-2.mp4 --frames=0-449 --props=props-2.json --codec=h264 --pixel-format=yuv420p
+npx remotion render src/index.ts MainVideo preview-style-3.mp4 --frames=0-449 --props=props-3.json --codec=h264 --pixel-format=yuv420p
 
 # 自动抽帧自检 3 条样片
 python scripts/check_render_frames.py --video preview-style-1.mp4 --storyboard storyboard.json --prefix s1 --out-dir .render-check
@@ -228,7 +228,7 @@ python scripts/build_preview_html.py \
   --topic "<解说方向>" \
   --aspect 16:9 \
   --keywords "<本片关键词1,关键词2,关键词3>" \
-  --duration 10 \
+  --duration 15 \
   --output 风格与字幕预览.html
 ```
 用户选定后，第 4 步将 `preview_selection.json` 的配置写入 `props-final.json`（`hideSubtitle: false`）渲染完整全片！
@@ -262,7 +262,7 @@ python scripts/build_preview_html.py \
 
 1. **看动画源码实时合成（拒绝死板贴固定录音）**：
    - 读取本片 Remotion 场景中的真实切镜时间、卡片弹入、推近、逐字打字与标注框锁定时间，结合对应的 `cubic-bezier` / `spring` 缓动曲线与移动方向（`ltr` / `rtl`），写出 `sfx_actions.json`（严格遵守：主力基底层 `whoosh`/`click`/`type` 占 70%–85%，高频中和层 `select` ≤ 25%–30%）；
-   - 运行合成命令生成 48kHz 立体声 WAV 音轨（第 3 步前 10 秒样片即需生效）：
+   - 运行合成命令生成 48kHz 立体声 WAV 音轨（第 3 步前 15 秒样片即需生效）：
      ```bash
      python scripts/sfx/render_sfx.py sfx_actions.json --out .remotion-work/public/sfx_mix.wav
      ```

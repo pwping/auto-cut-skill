@@ -5,8 +5,8 @@
 1. 基础画幅与帧率校验（width / height / fps 合法性）
 2. userOverrides 落位校验（用户在提示词中指定的画幅/PiP 覆盖项是否真正生效写入顶层配置）
 3. 场景时间轴合法性校验（endSec > startSec、禁止场景重叠、告警时间空洞）
-4. 录屏/细节截图画面本体标注校验：默认要求至少 1 条带有效 {x, y, w, h} 与 style 的 highlights；
-   纯全览/氛围展示图若确实无需标注，可显式声明 "highlightRequired": false 放行
+4. 画面本体标注校验（克制按需原则）：不强制所有素材场景都必须标注；仅当场景显式标记 "highlightRequired": true
+   且 highlights 为空时才阻断报错（无需标注的场景直接放行）
 5. 同一场景内所有 highlights 必须严格互斥且落在所属场景时间区间内；全片标注样式必须全局统一
 6. 严禁多场景视频全部使用单一全屏版式（full / full-speaker）
 7. 本地引用素材存在性校验（voiceoverVideo、subtitleSrt、mediaPath、bgm.path、icons[].iconPath，可用 --skip-file-check 跳过）
@@ -132,17 +132,13 @@ def main() -> None:
                 if ip and not resolve_asset(base_dir, ip).exists():
                     errors.append(f"场景 [{sid}] 图标文件不存在：{ip}")
 
-        # 画面本体标注检查（允许显式声明 highlightRequired: false 放行纯氛围/全览图）
+        # 画面本体标注检查（克制按需原则：仅在文案确需指向具体局部细节并标记 highlightRequired: true 时才强制要求 highlights）
         highlights = sc.get("highlights", []) or []
-        highlight_required = sc.get("highlightRequired")
-        is_media_demo = (
-            any(k in vtype for k in ("screen", "evidence", "demo", "ui"))
-            or layout == "evidence-focus"
-        )
-        if is_media_demo and highlight_required is not False and not highlights:
+        highlight_required = sc.get("highlightRequired") is True
+        if highlight_required and not highlights:
             errors.append(
-                f"场景 [{sid}] 为录屏/截图展示（visualType={vtype}, layout={layout}），但 highlights 为空！"
-                "请先运行 scripts/locate_frames.py 定位坐标并添加标注；若该图确为纯氛围全览无需标注，请显式设置 highlightRequired: false。"
+                f"场景 [{sid}] 标记了 highlightRequired=true，但 highlights 为空！"
+                "请先运行 scripts/locate_frames.py 定位目标局部坐标并添加精准标注。"
             )
 
         prev_hl_end = -1.0

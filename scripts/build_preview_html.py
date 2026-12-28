@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-阶段 3A：生成前 N 秒（默认 10 秒）「视觉风格 × 字幕样式 × BGM」交互式审片页（风格与字幕预览.html）
+第 3 步：生成前 N 秒（默认 15 秒）「视觉风格 × 字幕样式 × BGM」交互式审片页（风格与字幕预览.html）
 特性：
 1. 左侧冷雾蓝灰画廊舞台（视频居中 + 正下方悬浮播控条）+ 右侧浅雾选型栏（视觉风格 / 字幕样式 / BGM）
 2. 默认将预览样片按长边 <= 960px 轻量化压缩并 Base64 内联进单文件 HTML，兼容编辑器内置 Webview 与任意浏览器
@@ -28,7 +28,7 @@ def parse_srt_time(ts: str) -> float:
     return h * 3600 + mi * 60 + s + ms / 1000.0
 
 
-def load_srt_preview(srt_path: Path, max_sec: float = 10.5) -> List[Dict[str, Any]]:
+def load_srt_preview(srt_path: Path, max_sec: float = 15.5) -> List[Dict[str, Any]]:
     """读取 SRT 中前 max_sec 秒内的字幕条目，保留句中标点、去除行尾标点。"""
     if not srt_path.exists():
         return []
@@ -1086,7 +1086,7 @@ def probe_audio_duration(audio_path: Path) -> float:
         return 0.0
 
 
-def encode_preview_audio_base64(audio_path: Path, max_sec: float = 12.0) -> Tuple[str, str]:
+def encode_preview_audio_base64(audio_path: Path, max_sec: float = 17.0) -> Tuple[str, str]:
     """
     将候选 BGM 截取前 max_sec 秒并压缩为轻量 Base64，返回 (base64_str, mime_type)。
     优先 libmp3lame，失败时回退 AAC(.m4a)，避免因缺少 libmp3lame 塞入几十 MB 原始 WAV。
@@ -1255,7 +1255,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="生成视觉风格 × 字幕样式 × BGM 交互式审片页")
     parser.add_argument("--styles-json", required=True, help="风格列表 JSON 文件路径（1~3 套候选风格及对应预览视频路径）")
     parser.add_argument("--srt", default="口播字幕文件.srt", help="SRT 字幕文件路径（自动截取预览时长内字幕）")
-    parser.add_argument("--duration", type=float, default=10.0, help="样片预览时长秒数（默认 10.0）")
+    parser.add_argument("--duration", type=float, default=15.0, help="样片预览时长秒数（默认 15.0）")
     parser.add_argument("--keywords", default="", help="可选：当前视频关键词高亮词（逗号分隔，无业务写死）")
     parser.add_argument("--keywords-json", default="", help="可选：关键词高亮词列表 JSON 文件路径")
     parser.add_argument(
@@ -1308,7 +1308,7 @@ def main() -> None:
             if vp.exists():
                 st["videoBase64"] = encode_preview_video_base64(vp, max_side=args.max_video_side)
 
-    audio_preview_sec = max(12.0, args.duration + 2.0)
+    audio_preview_sec = max(17.0, args.duration + 2.0)
     bgm_options: List[Dict[str, Any]] = []
     if args.bgm_json:
         bgm_path = Path(args.bgm_json).resolve()

@@ -163,7 +163,7 @@
 > **强校验约束（由 `scripts/validate_storyboard.py` 自动检查）**：
 > 1. `width` / `height` / `fps` 必须有效，且 `userOverrides` 中指定的非空覆盖项必须同步落位到顶层字段。
 > 2. 同一场景内 `highlights` 数组必须按时间升序排列，落在所属场景时间区间内，且严格满足 `highlights[i].startSec >= highlights[i-1].endSec`（框体互斥，上一个完全消失下一个才出现）；全片只允许使用同一种标注样式。
-> 3. 录屏/细节展示场景默认必须提供 `highlights`；若某张本地图片纯属氛围/全览展示确实无需标注，可显式设置 `"highlightRequired": false`。
+> 3. 画面标注遵循**结合通篇文案、克制按需**原则：是否标注由模型结合语境自主判断（无需标注时 `highlights` 可为空）；仅当场景明确标明 `"highlightRequired": true` 时，才校验必须提供精准 `highlights`。
 > 4. `layout` 支持 `infographic-stage` / `vs-compare` / `card-matrix` / `evidence-focus` / `full-speaker` / `split-top`，**严禁整部视频靠凑数网图拼贴，也严禁多场景全片只用单一全屏版式**。
 
 ---
