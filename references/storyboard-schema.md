@@ -35,9 +35,11 @@
     "selectedThemeId": "style-1",
     "selectedSubtitleStyleId": "sub-1",
     "candidateThemes": [
-      { "id": "style-1", "name": "风格A名称", "badge": "AI 原创", "desc": "推荐理由", "video": "preview-style-1.mp4", "colors": ["#FAF6EE", "#2563EB", "#FACC15"] },
-      { "id": "style-2", "name": "风格B名称", "badge": "AI 原创", "desc": "推荐理由", "video": "preview-style-2.mp4", "colors": ["#F4F6FA", "#FFFFFF", "#10B981"] },
-      { "id": "style-3", "name": "风格C名称", "badge": "AI 原创", "desc": "推荐理由", "video": "preview-style-3.mp4", "colors": ["#F2FBF7", "#0F766E", "#F97316"] }
+      { "id": "style-1", "name": "<风格1名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-1.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] },
+      { "id": "style-2", "name": "<风格2名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-2.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] },
+      { "id": "style-3", "name": "<风格3名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-3.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] },
+      { "id": "style-4", "name": "<风格4名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-4.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] },
+      { "id": "style-5", "name": "<风格5名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-5.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] }
     ],
     "chapterBar": true
   },
@@ -46,7 +48,7 @@
     "videoPath": "",
     "targetDimensions": ["motion", "transitions", "pacing", "color", "subtitle", "layout", "audio"],
     "avgCutIntervalSec": 3.5,
-    "colorPalette": { "background": "#FAF6EE", "surface": "#FFFFFF", "primary": "#2563EB", "accent": "#FACC15", "text": "#111827" },
+    "colorPalette": { "background": "<底色HEX>", "surface": "<卡片面HEX>", "primary": "<主色HEX>", "accent": "<强调色HEX>", "text": "<文字HEX>" },
     "typographySpec": { "fontFamily": "无衬线粗黑体", "heroPx": 64, "bodyPx": 24, "lineHeight": 1.2, "letterSpacing": "-0.02em", "fontWeightBold": 900 },
     "motionCurves": {
       "enterBezier": [0.22, 1, 0.36, 1],
@@ -200,8 +202,8 @@
 | :--- | :--- | :--- | :--- |
 | **1. 动效、轨迹与缓动曲线** | ✅ 采用为主 | 标题 `translateY(28->0)` 历时 `320ms`，缓动 `cubic-bezier(0.22, 1, 0.36, 1)`；卡片错峰 `120ms` 轻微回弹 `spring(16, 170)` | Remotion 中使用 `Easing.bezier(0.22, 1, 0.36, 1)` 与 `spring` 精确复现并经 A/B 对比帧校准 |
 | **2. 剪辑节奏** | ✅ 采用为主 | 平均每 `3.2 秒` 切一次画面，开头 3 秒直接抛核心结论卡片 | 按每 3～4 秒一个视觉变化点拆解分镜，开场直接出结论卡 |
-| **3. 配色与质感** | ✅ 采用为主 | 底色 `#FAF6EE` 微点阵 + 卡片 `#FFFFFF` + 主色 `#2563EB` / 强调 `#FACC15` + 利落描边与阴影 | 沿用同款精确 HEX 配色与卡片质感，A/B 对照无明显色差 |
-| **4. 字体与字幕排版** | ✅ 采用为主 | 粗体无衬线（标题 `64px/900`，行高 `1.2`）；底部黑底白字圆角胶囊，关键词 `#FACC15` 放大 | 复刻同级字号权重与底部胶囊字幕 CSS，并生成 `ref-subtitle.json` |
+| **3. 配色与质感** | ✅ 采用为主 | 精确记录参考片底色、表面色、主色、强调色 HEX 与表面材质/阴影质感 | 沿用同款精确 HEX 配色与表面质感，A/B 对照无明显色差 |
+| **4. 字体与字幕排版** | ✅ 采用为主 | 精确记录参考片字体族、字号/字重/行高层级及实际字幕样式特征 | 复刻同级排版权重与字幕 CSS，并生成 `ref-subtitle.json` |
 | **5. 构图与人物布局** | 🔄 按用户指令覆盖 | 参考片为左下角圆形头像 + 主舞台信息图 | 沿用主舞台信息图布局；头像按你本次指令保持右上角正方形 |
 | **6. 音频与轻音效** | ➖ 沿用默认 | 转场配清脆“啵/嗖”轻音效，无重鼓点背景乐 | 在弹卡与转场节点叠加 `-14dB` 克制卡点音效，不抢人声 |
 ```
@@ -237,8 +239,8 @@ motion-preset/
   "desc": "1:1 复刻自 motion-preset 风格包",
   "badge": "参考复刻",
   "keywordHighlight": true,
-  "keywordColor": "#FACC15",
-  "css": "background: rgba(17, 24, 39, 0.94); color: #ffffff; font-size: clamp(14px, 2.0vw, 24px); padding: 7px 22px; border-radius: 12px; border: 1.5px solid rgba(250, 204, 21, 0.38); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.3);"
+  "keywordColor": "<可选关键词强调色HEX>",
+  "css": "<本片实际字幕完整CSS规则，预览页1:1实时渲染>"
 }
 ```
 
@@ -258,20 +260,20 @@ motion-preset/
   },
   "theme": {
     "id": "selected-theme",
-    "background": "#F3F6FC",
+    "background": "<主背景HEX>",
     "bgPattern": "<背景材质/底纹/光晕描述>",
-    "surface": "#FFFFFF",
-    "surfaceMuted": "#E8EEF7",
-    "border": "rgba(15,23,42,0.08)",
+    "surface": "<主体表面HEX>",
+    "surfaceMuted": "<次级表面HEX>",
+    "border": "<边框色>",
     "borderWidth": 1.5,
-    "radius": 28,
-    "shadow": "0 24px 60px rgba(15,23,42,0.10)",
-    "primary": "#2563EB",
-    "accent": "#10B981",
-    "danger": "#E11D48",
-    "success": "#059669",
-    "text": "#0F172A",
-    "textMuted": "#475569",
+    "radius": 24,
+    "shadow": "<阴影CSS>",
+    "primary": "<主色HEX>",
+    "accent": "<强调色HEX>",
+    "danger": "<警示色HEX>",
+    "success": "<成功色HEX>",
+    "text": "<主文字HEX>",
+    "textMuted": "<辅助文字HEX>",
     "topNavStyle": "<顶部或侧边章节导航样式描述>"
   },
   "typography": {

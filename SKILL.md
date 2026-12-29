@@ -124,10 +124,11 @@ python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕
 
 **目标**：读取 `口播字幕文件.srt` 与当前工作目录素材，先产出分镜方案与**前 15 秒交互式 HTML 预览选型页**，待用户选定最终视觉风格、字幕样式与背景音乐后，再进入第 4 步渲染完整成片（避免整片重渲浪费时间）。
 
-> **详细组件实现、数据驱动基础模板（`templates/remotion-starter/`）、实时动态音效合成引擎（`scripts/sfx/`）、15 秒预览渲染模式、安全区像素参数与图标/空镜检索指引，必须先阅读**：
+> **详细组件实现、数据驱动基础模板（`templates/remotion-starter/`）、实时动态音效合成引擎（`scripts/sfx/`）、卡点 BGM 作曲引擎（`scripts/generate_bgm.py`）、15 秒预览渲染模式、安全区像素参数与图标/空镜检索指引，必须先阅读**：
 > - [references/visual-rules-and-remotion.md](./references/visual-rules-and-remotion.md)
 > - [references/storyboard-schema.md](./references/storyboard-schema.md)
 > - [references/sfx-guide.md](./references/sfx-guide.md)
+> - [references/bgm-guide.md](./references/bgm-guide.md)
 
 ### 1. 素材盘点、风格/字幕方案设计与分镜表先行
 1. **严格分类盘点与动效库人性化识别规则**：
@@ -154,7 +155,7 @@ python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕
    - **有参考（参考视频 / 动效库 / `motion-preset`）时**：把参考的精髓尽可能学透、吃干抹净，发挥模型最强的逆向观察、定量拆解（轨迹/时长/排版/HEX/`Cubic-Bezier`&`spring`）与代码级复刻能力，通过 A/B 对照精修把风格、动效、字体、字幕、标注与节奏还原到极致。
    - **无参考时**：**不做任何样式预设、限制或暗示**！模型必须像资深视频导演一样先精读 `口播字幕文件.srt` 吃透文案内容、情绪弧线与受众气质，从零自由创作出极具惊艳感的完整视觉方案（涵盖视觉风格、场景构图、转场、动效、标注与多款候选字幕样式，字幕方案写入 `preview_subtitles.json` 传给预览页）。
    - **严禁“同布局只换配色/边框”的换皮敷衍（代码级隔离 + 全片一致性）**：
-     - 3 套候选风格在开场与实证场景中**严禁共用同一套 JSX 布局容器再靠 `if (themeId)` 换底色/边框**，必须写成**各自独立的顶层视觉组件**，在**① 画面构图与空间分区、② 文字动效与信息表达方式、③ 镜头与动画物理节奏、④ 素材窗口载体与装饰语言**这 4 个维度同时做出肉眼一眼可辨的差异；
+     - 5 套候选风格在开场与实证场景中**严禁共用同一套 JSX 布局容器再靠 `if (themeId)` 换底色/边框**，必须写成**各自独立的顶层视觉组件**，在**① 画面构图与空间分区、② 文字动效与信息表达方式、③ 镜头与动画物理节奏、④ 素材窗口载体与装饰语言**这 4 个维度同时做出肉眼一眼可辨的差异；
      - **严禁“前 15 秒精装、15 秒后换皮”**：用户拍板选定某套风格后，第 4 步渲染的 15 秒之后全部中后段场景也必须延续该套风格的构图语法、材质与持续动态质感，绝不允许后半段退化成单调换皮卡片。
    - **防 PPT 空洞与“进场即定格”**：主舞台必须饱满利用画布空间（严禁上下大片空洞留白把内容挤成窄横条），并融入图形化视觉元素；每个镜头在 0.5s 进场后必须保持克制的持续动态生命力，严禁进场完就变成静止 PPT。
    - **本片关键词提炼**：若本片原创的字幕样式启用了关键词强调，根据当前视频文案提炼专属 `highlightKeywords` 写入 `storyboard.json` 并通过 `--keywords` 传给预览页。
@@ -164,7 +165,7 @@ python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕
 6. **分镜表先行**：在当前工作目录生成 **`剪辑分镜表.md`** 与 **`storyboard.json`**，清晰列出每段时间戳、字幕文案、对应素材、动效/转场来源、画中画状态，方便后续单段微调。
 
 ### 2. 八条硬性视觉剪辑铁律（零妥协 · 现代信息图审美标准）
-1. **视觉风格、动效与字幕完全自由原创（零预设、零暗示）**：绝不预设或暗示任何固定的配色、动效手法、标注形态或字幕款式！未指定风格且无参考视频/动效库时，完全根据本片文案题材自由原创 **3 套风格迥异的候选视觉方案** + **多款贴合本片气质的候选字幕样式**，通过第 3 步前 15 秒交互式预览页由用户亲自挑选（仅排除廉价粗糙模板与换皮敷衍）。
+1. **视觉风格、动效与字幕完全自由原创（零预设、零暗示）**：绝不预设或暗示任何固定的配色、动效手法、标注形态或字幕款式！未指定风格且无参考视频/动效库时，完全根据本片文案题材自由原创 **5 套风格迥异的候选视觉方案** + **5 款贴合本片气质的候选字幕样式**，通过第 3 步前 15 秒交互式预览页由用户亲自挑选（仅排除廉价粗糙模板与换皮敷衍）。
 2. **动态信息图与高审美空镜 / B-roll 协同发力，严禁廉价凑数网图**：
    - 严禁出现“纯色背景孤零零放一行大字”的干瘪画面；**同时也严禁为了凑素材去贴无关的土味图库照**（如 3D 大字 AI、绿光键盘挂铁锁、地球夜景、机房服务器等陈旧拼图感素材）。
    - **用户给了真实素材**（图片、视频/录屏、文档等）：将其封装为契合当前风格的精致窗口重点展示。
@@ -177,7 +178,7 @@ python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕
    - **是否需要标注完全由模型结合通篇文案与画面语境自主判断（绝不是每个页面、每个素材都要标注）**：只有当文案明确指向画面中某个具体局部重点、或标注能真正提升观众理解效率时，才在对应位置做克制精准标注（并在 `storyboard.json` 对应场景标明 `"highlightRequired": true`）；若画面本身已清晰完整表达当前意图，绝不画蛇添足在画面内部硬加标注或遮挡核心内容，需要总结提炼的信息可自然放在画面外的标题或信息区。
    - **硬卡点 1（需要局部标注时先带网格定坐标）**：仅对确实需要局部标注的场景，写代码前先运行 `python scripts/locate_frames.py --input <录屏或截图> --times <关键秒数>` 生成 `0%–100%` 标尺网格图，用 `read_file` 精准读出目标局部的 `{ x, y, w, h }`，并将标注层挂在素材**同一个缩放容器内部**（防止推近时偏移）。
    - **硬卡点 2（渲染前校验）**：生成 `storyboard.json` 后、启动 Remotion 渲染前运行 `python scripts/validate_storyboard.py --storyboard storyboard.json` 并确认返回 `ok: true`（脚本会校验画幅/帧率、`userOverrides` 落位、素材存在性、框体互斥与全片标注风格统一；不会逼迫无需标注的素材强行加框）。
-   - **动态标注完全自由创作（零预设、零列举、零禁止）**：若有参考视频或动效库，忠实复刻其标注方式；无参考时，不做任何形态预设、具体样式列举或禁用限制，完全由模型结合当前文案内容、画面语境与各套视频风格的整体气质，充分发挥 Remotion 的实时动态渲染能力，自主生成最契合、最有效的视觉标注与动效。**第 3 步的 3 套 15 秒候选风格应各自独立设计贴合自身风格的标注表现，避免 3 套雷同**；选定终版方案后，同一条成片内部保持视觉语言统一（由 `validate_storyboard.py` 把关）。
+   - **动态标注完全自由创作（零预设、零列举、零禁止）**：若有参考视频或动效库，忠实复刻其标注方式；无参考时，不做任何形态预设、具体样式列举或禁用限制，完全由模型结合当前文案内容、画面语境与各套视频风格的整体气质，充分发挥 Remotion 的实时动态渲染能力，自主生成最契合、最有效的视觉标注与动效。**第 3 步的 5 套 15 秒候选风格应各自独立设计贴合自身风格的标注表现，避免雷同**；选定终版方案后，同一条成片内部保持视觉语言统一（由 `validate_storyboard.py` 把关）。
    - **防裁切、防遮挡与互斥**：任何动态标注及其文字说明（如有）均不得超出画面边缘被裁切、不得遮挡素材核心正文；同一场景内多个局部标注严格遵守“**上一个完全消失，下一个才出现**”，绝不叠层残留。
 6. **人物画中画（PiP）规则**：
    - **纯口播（无出镜人物）**：不显示头像。
@@ -197,17 +198,18 @@ python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕
 1. **基于 `templates/remotion-starter/` 初始化数据驱动工程**：
    - 复制本 Skill 内置的 `templates/remotion-starter/` 到工作目录 `.remotion-work/`，使用 `calculateVideoMetadata` 从 `storyboard.json` 动态计算 `width`、`height`、`fps` 和 `durationInFrames`（**严禁写死分辨率、帧率与总帧数**），所有场景 `<Sequence>` 必须使用 `secToFrameRange(startSec, endSec, fps)` 防止 1 帧闪烁或重叠。
    - 入口组件接收解耦 Props：`{ themeId, subtitleStyleId, hideSubtitle, highlightKeywords, storyboard, subtitles }`（15 秒预览时置 `hideSubtitle: true`，由 HTML 叠加同款 CSS 实时字幕，避免重复渲染多份视频）。
-2. **仅渲染前 15 秒样片（按实际 `fps` 动态计算 `--frames=0-<fps*15-1>`，如 30fps 为 `0-449`，60fps 为 `0-899`），无论有无参考均提供 3 套风格供选**：
+2. **仅渲染前 15 秒样片（按实际 `fps` 动态计算 `--frames=0-<fps*15-1>`，如 30fps 为 `0-449`，60fps 为 `0-899`），无论有无参考均提供 5 套风格 × 5 款字幕供选**：
    - **情况 A（用户提供了参考视频或动效库/`motion-preset`）**：
      - **风格 1（`badge: "参考复刻"`）**：严格按参考视频或动效库/`motion-preset` 复刻渲染前 15 秒；
-     - **风格 2 & 风格 3（`badge: "AI 原创"`）**：按本片文案题材与素材自由原创设计的 2 套完全不同风格（零预设、严禁换皮敷衍），给用户多维度对比；
-     - **候选字幕**：第 1 款为提取自参考视频/动效库的字幕（`--motion-preset` 或 `--ref-subtitle-json`，自动打标 `参考复刻`），再由模型按本片题材自由原创 2～3 款差异化候选字幕（写入 `--subtitle-styles-json`）供对比挑选。
+     - **风格 2 ～ 风格 5（`badge: "AI 原创"`）**：按本片文案题材与素材自由原创设计的 4 套完全不同风格（零预设、严禁换皮敷衍），给用户多维度对比；
+     - **候选字幕（共 5 款）**：第 1 款为提取自参考视频/动效库的字幕（`--motion-preset` 或 `--ref-subtitle-json`，自动打标 `参考复刻`），再由模型按本片题材自由原创 **4 款**差异化候选字幕（写入 `--subtitle-styles-json`）供对比挑选。
    - **情况 B（无参考且无动效库，且用户未限定唯一风格）**：
-     - 3 套视觉风格与 2～4 款候选字幕样式全部由模型按本片文案与题材**零预设自由原创**（写入 `--subtitle-styles-json`），均打标 `AI 原创`。
-3. **自动加载内置默认 BGM（不再全网搜曲，可选不配）并生成双击即开的交互式预览页**：
+     - **5 套视觉风格**与 **5 款候选字幕样式**全部由模型按本片文案与题材**零预设自由原创**（写入 `--subtitle-styles-json`），均打标 `AI 原创`。
+3. **AI 自主作曲定制卡点 BGM + 内置 3 首默认 BGM（可选不配）并生成交互式预览页**：
    - **支持格式**：全面兼容 `.mp3` / `.wav` / `.m4a` / `.aac` / `.flac` / `.ogg`，由 FFmpeg 自动统一转码与混音。
-   - **选曲与排序规则**：脚本自动读取本 Skill 根目录 **`assets/bgm/`** 下预置的默认纯音乐（完全离线零等待）；若参考视频或动效库/`motion-preset` 已含 BGM，通过 `--motion-preset` 或 `--ref-bgm <路径>` 将其**置顶排在第 1 位并打标「参考复刻」**；同时预览页内置 **「不配 BGM（纯人声）」** 选项供用户按需关闭。
-   - 生成交互式审片页（传入模型为本片自由原创的 `--subtitle-styles-json`、专属 `--keywords`、实际画幅 `--aspect` 及预览时长 `--duration`；若本次参考了 `motion-preset/` 预设包，直接追加 `--motion-preset <预设目录>` 一键自动加载参考字幕与参考 BGM）：
+   - **短视频卡点音乐自主创作（核心亮点）**：短视频最适合节奏鲜明、拍点利落的**卡点音乐**——不管本片是什么题材风格，都应往卡点音乐方向靠！大模型必须结合本片文案内容、类别、口播口吻与视觉风格，自主创作 `bgm_score.json`（详见 `references/bgm-guide.md`）并运行 **`python scripts/generate_bgm.py bgm_score.json --out bgm_ai_1.mp3`** 现场合成 **1～2 首贴合本片的原创卡点 BGM**，通过 `--ai-bgm "<曲名>=bgm_ai_1.mp3"` 接入预览页（打标 **`AI 定制卡点`**）。
+   - **选曲与排序规则**：预览页同时自动加载本 Skill 根目录 **`assets/bgm/`** 下预置的 3 首默认纯音乐（完全离线零等待）；若参考视频或动效库/`motion-preset` 已含 BGM，通过 `--motion-preset` 或 `--ref-bgm <路径>` 将其**置顶排在第 1 位并打标「参考复刻」**；同时内置 **「不配 BGM（纯人声）」** 选项供用户按需关闭。
+   - 生成交互式审片页（传入模型为本片自由原创的 5 款 `--subtitle-styles-json`、定制卡点 `--ai-bgm`、专属 `--keywords`、实际画幅 `--aspect` 及预览时长 `--duration 15`；若本次参考了 `motion-preset/` 预设包，追加 `--motion-preset <预设目录>`）：
    ```bash
    python scripts/build_preview_html.py \
      --styles-json preview_styles.json \
@@ -215,17 +217,20 @@ python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕
      --srt 口播字幕文件.srt \
      --topic "<根据文案判断的解说方向>" \
      --aspect <实际画幅，如 16:9 或 9:16> \
+     --ai-bgm "<定制卡点曲名>=bgm_ai_1.mp3" \
      --keywords "<从本片文案提炼的专属关键词，逗号分隔>" \
      --duration 15 \
      --output 风格与字幕预览.html
    ```
-   - **发预览页前的“AI 先抽帧自检 + 透明汇报”硬卡点（严禁盲发翻车样片）**：3 套前 15 秒样片渲染完毕后、启动 `serve_preview.py` 发给用户前，**必须使用 `scripts/check_render_frames.py` 对 3 条样片自动批量抽帧，并用 `read_file` 亲眼核对 4 项指标**：
+   - **发预览页前的“AI 先抽帧自检 + 透明汇报”硬卡点（严禁盲发翻车样片）**：5 套前 15 秒样片渲染完毕后、启动 `serve_preview.py` 发给用户前，**必须使用 `scripts/check_render_frames.py` 对 5 条样片自动批量抽帧，并用 `read_file` 亲眼核对 4 项指标**：
      ```bash
      python scripts/check_render_frames.py --video preview-style-1.mp4 --storyboard storyboard.json --prefix s1 --out-dir .render-check
      python scripts/check_render_frames.py --video preview-style-2.mp4 --storyboard storyboard.json --prefix s2 --out-dir .render-check
      python scripts/check_render_frames.py --video preview-style-3.mp4 --storyboard storyboard.json --prefix s3 --out-dir .render-check
+     python scripts/check_render_frames.py --video preview-style-4.mp4 --storyboard storyboard.json --prefix s4 --out-dir .render-check
+     python scripts/check_render_frames.py --video preview-style-5.mp4 --storyboard storyboard.json --prefix s5 --out-dir .render-check
      ```
-     核验：① 3 套风格是否真正构图、载体与动态标注形态迥异（无换皮）；② 画面是否饱满有视觉冲击力（无空洞 PPT 感）；③ 截图/录屏是否推近清晰、标注（如有）是否**零裁切、零遮挡正文**；④ 字体/图标/PiP 是否清晰无异常。**任意一项不合格必须原地返工重渲并再次抽帧验收，全部过关后才能把预览链接发给用户，并在回复中如实列出「本次共自查了几次」以及「每次查出并修复了什么问题」。**
+     核验：① 5 套风格是否真正构图、载体与动态标注形态迥异（无换皮）；② 画面是否饱满有视觉冲击力（无空洞 PPT 感）；③ 截图/录屏是否推近清晰、标注（如有）是否**零裁切、零遮挡正文**；④ 字体/图标/PiP 是否清晰无异常。**任意一项不合格必须原地返工重渲并再次抽帧验收，全部过关后才能把预览链接发给用户，并在回复中如实列出「本次共自查了几次」以及「每次查出并修复了什么问题」。**
    - **一键回调服务（免复制粘贴）**：生成 HTML 并自检过关后，在后台启动 `python scripts/serve_preview.py --html 风格与字幕预览.html --out preview_selection.json`（默认 `18765` 端口，若占用自动顺延），回复最开头加粗 `**【第 3/4 步：15 秒样片选风格】**`，将**实际输出的真实可点链接**（例如 `http://127.0.0.1:18765/`，严禁写 `<端口>` 占位符）与离线文件路径一并发给用户，并用友好大白话提示：
      - **推荐点本地链接在浏览器打开**：试看挑选后直接点 **「确认方案，开始渲染全片」**，页面会自动通知我进入**第 4 步：正式渲染成片**；
      - **如果直接打开离线 HTML 文件**：按钮会显示 **「复制方案，发给 AI 开始渲染」**，点完粘贴发给我即可继续。
@@ -254,7 +259,7 @@ python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕
     1. **`motion-preset.json`（含定量排版/缓动曲线 + 动态 `catalog` 清单）**：完整记录最终定版这一套风格的定量 Design Tokens（精确 HEX 配色、字体栈与字号/字重/行高/字距排版规范、字幕、标注、PiP、**定量 `cubicBezier` 缓动曲线与 `springConfig`、元素入场持续时长 `elementTimingsMs` 与运动轨迹规范**、转场、SFX、BGM），并在 **`catalog`** 中动态登记本片实际抽离沉淀的全部组件（用啥沉啥，不写死固定清单）。这样即使本次是从“参考视频”辛苦逆向复刻出来的风格，定版后也会固化为你自己的永久 `motion-preset*/` 资产包，下次直接代码级 1:1 复刻！
     2. **`ref-subtitle.json`**：直接兼容 `build_preview_html.py --motion-preset` 的标准字幕样式定义（含完整 `css` 与 `keywordHighlight` 标记），保证下次预览 1:1 还原。
     3. **`preview-frames/`（视觉基准快照）**：运行 `python scripts/check_render_frames.py --video <最终成片> --storyboard storyboard.json --max-frames 5 --prefix ref --out-dir motion-preset*/preview-frames` 自动从最终成片抽取 4～5 张代表帧，供下次复刻直接对齐留白、光影与视觉重心。
-    4. **`components/`（纯净单风格、零死依赖、零业务硬编码）**：**仅提纯最终拍板的 1 套风格（剔除落选的另外 2 套候选分支）**，通过统一入口 `components/index.ts` 导出所有 `catalog` 登记组件；全部参数化接收 Props，**严禁残留具体视频的章节数组、业务关键词、断链相对路径（`../styles/`、`../subtitles.json`）或本机绝对路径**。
+    4. **`components/`（纯净单风格、零死依赖、零业务硬编码）**：**仅提纯最终拍板的 1 套风格（剔除落选的其余候选分支）**，通过统一入口 `components/index.ts` 导出所有 `catalog` 登记组件；全部参数化接收 Props，**严禁残留具体视频的章节数组、业务关键词、断链相对路径（`../styles/`、`../subtitles.json`）或本机绝对路径**。
     5. **`assets/`（实体资产打包）**：若本片使用了自定义非系统字体、自定义本地 SFX 或启用的 BGM，必须将实体文件拷贝进 `assets/fonts/`、`assets/sfx/`、`assets/bgm/`（若使用 `@remotion/sfx` 则在 JSON 中记录包名与映射即可）。
   - **沉淀导出硬卡点校验（用户确认沉淀后执行，必须通过才算完成）**：
     ```bash

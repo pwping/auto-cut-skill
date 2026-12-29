@@ -27,7 +27,10 @@ keep_segments.json
 storyboard.json
 sfx_actions.json
 sfx_actions_preview.json
+bgm_score*.json
+bgm_ai_*.mp3
 *.cues.json
+*.beats.json
 preview_styles.json
 preview_subtitles.json
 preview_selection.json

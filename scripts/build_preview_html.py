@@ -1130,7 +1130,7 @@ def load_highlight_keywords(keywords_arg: str, keywords_json: str) -> List[str]:
     if keywords_json:
         kp = Path(keywords_json).resolve()
         if kp.exists():
-            data = json.loads(kp.read_text(encoding="utf-8"))
+            data = json.loads(kp.read_text(encoding="utf-8-sig"))
             if isinstance(data, list):
                 result.extend(str(x).strip() for x in data if str(x).strip())
     if keywords_arg:
@@ -1188,12 +1188,12 @@ def load_motion_preset_defaults(preset_arg: str) -> Dict[str, Any]:
     manifest_path = preset_dir / "motion-preset.json"
     manifest: Dict[str, Any] = {}
     if manifest_path.exists():
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
 
     # 1. 参考字幕（优先 ref-subtitle.json，其次兜底从 manifest.subtitle 构建）
     ref_sub_path = preset_dir / "ref-subtitle.json"
     if ref_sub_path.exists():
-        info["ref_sub"] = json.loads(ref_sub_path.read_text(encoding="utf-8"))
+        info["ref_sub"] = json.loads(ref_sub_path.read_text(encoding="utf-8-sig"))
     elif isinstance(manifest.get("subtitle"), dict):
         sub_cfg = manifest["subtitle"]
         css_parts: List[str] = []
@@ -1253,7 +1253,7 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="生成视觉风格 × 字幕样式 × BGM 交互式审片页")
-    parser.add_argument("--styles-json", required=True, help="风格列表 JSON 文件路径（1~3 套候选风格及对应预览视频路径）")
+    parser.add_argument("--styles-json", required=True, help="风格列表 JSON 文件路径（1~5 套候选风格及对应预览视频路径）")
     parser.add_argument("--srt", default="口播字幕文件.srt", help="SRT 字幕文件路径（自动截取预览时长内字幕）")
     parser.add_argument("--duration", type=float, default=15.0, help="样片预览时长秒数（默认 15.0）")
     parser.add_argument("--keywords", default="", help="可选：当前视频关键词高亮词（逗号分隔，无业务写死）")
@@ -1274,6 +1274,12 @@ def main() -> None:
         help="可选：参考视频/动效库提取的字幕样式 JSON（含 id/name/desc/css），置顶第 1 项并打标「参考复刻」",
     )
     parser.add_argument("--bgm-dir", default="", help="可选：内置/本地 BGM 目录（默认自动读取 skill 根目录下的 assets/bgm/）")
+    parser.add_argument(
+        "--ai-bgm",
+        action="append",
+        default=[],
+        help="可选：大模型按本片文案用 generate_bgm.py 现场合成的定制卡点音乐（可重复传入，格式为 路径 或 显示名=路径）",
+    )
     parser.add_argument("--ref-bgm", default="", help="可选：参考视频或动效库提取的 BGM 音频路径（自动置顶排第 1 位）")
     parser.add_argument("--ref-bgm-name", default="参考同款 BGM", help="参考 BGM 显示名称")
     parser.add_argument("--bgm-json", default="", help="可选：自定义 BGM 列表 JSON（若指定则覆盖目录扫描）")
@@ -1297,7 +1303,7 @@ def main() -> None:
     styles_path = Path(args.styles_json).resolve()
     if not styles_path.exists():
         raise FileNotFoundError(f"找不到风格配置文件：{styles_path}")
-    styles = json.loads(styles_path.read_text(encoding="utf-8"))
+    styles = json.loads(styles_path.read_text(encoding="utf-8-sig"))
 
     if not args.no_embed:
         base_dir = styles_path.parent
@@ -1313,7 +1319,7 @@ def main() -> None:
     if args.bgm_json:
         bgm_path = Path(args.bgm_json).resolve()
         if bgm_path.exists():
-            raw_bgms = json.loads(bgm_path.read_text(encoding="utf-8"))
+            raw_bgms = json.loads(bgm_path.read_text(encoding="utf-8-sig"))
             bgm_base = bgm_path.parent
             for bg in raw_bgms:
                 item = dict(bg)
@@ -1342,6 +1348,45 @@ def main() -> None:
                 }
                 if not args.no_embed:
                     b64, mime = encode_preview_audio_base64(ref_ap, max_sec=audio_preview_sec)
+                    item["audioBase64"] = b64
+                    item["audioMime"] = mime
+                bgm_options.append(item)
+
+        # 大模型根据本片文案现场合成的定制卡点 BGM（排在参考之后、内置默认之前）
+        for ai_idx, raw_spec in enumerate(args.ai_bgm or [], 1):
+            spec = str(raw_spec).strip()
+            if not spec:
+                continue
+            if "=" in spec and not Path(spec).exists():
+                custom_name, raw_audio = spec.split("=", 1)
+                custom_name = custom_name.strip()
+                ai_ap = Path(raw_audio.strip()).resolve()
+            else:
+                ai_ap = Path(spec).resolve()
+                custom_name = ai_ap.stem
+            if ai_ap.exists() and ai_ap.suffix.lower() in SUPPORTED_AUDIO_EXTS:
+                dur = probe_audio_duration(ai_ap)
+                bpm_tag = ""
+                beats_file = ai_ap.with_suffix(".beats.json")
+                if beats_file.exists():
+                    try:
+                        bmeta = json.loads(beats_file.read_text(encoding="utf-8-sig"))
+                        if bmeta.get("bpm"):
+                            bpm_tag = f" · {int(round(float(bmeta['bpm'])))} BPM"
+                        if not custom_name and bmeta.get("title"):
+                            custom_name = str(bmeta["title"])
+                    except Exception:
+                        pass
+                item = {
+                    "id": f"ai-bgm-{ai_idx}",
+                    "name": custom_name or f"AI 定制卡点 {ai_idx}",
+                    "badge": "AI 定制卡点",
+                    "desc": f"按本片文案定制{bpm_tag}" + (f" · {int(round(dur))}s" if dur > 0 else ""),
+                    "audio": str(ai_ap),
+                    "audioPath": str(ai_ap),
+                }
+                if not args.no_embed:
+                    b64, mime = encode_preview_audio_base64(ai_ap, max_sec=audio_preview_sec)
                     item["audioBase64"] = b64
                     item["audioMime"] = mime
                 bgm_options.append(item)
@@ -1384,13 +1429,13 @@ def main() -> None:
 
     sub_styles: List[Dict[str, Any]] = []
     if args.subtitle_styles_json:
-        loaded = json.loads(Path(args.subtitle_styles_json).resolve().read_text(encoding="utf-8"))
+        loaded = json.loads(Path(args.subtitle_styles_json).resolve().read_text(encoding="utf-8-sig"))
         if isinstance(loaded, list):
             sub_styles = [dict(x) for x in loaded if isinstance(x, dict)]
 
     ref_sub_obj: Dict[str, Any] | None = None
     if args.ref_subtitle_json:
-        ref_sub_obj = json.loads(Path(args.ref_subtitle_json).resolve().read_text(encoding="utf-8"))
+        ref_sub_obj = json.loads(Path(args.ref_subtitle_json).resolve().read_text(encoding="utf-8-sig"))
     elif preset_info["ref_sub"] is not None:
         ref_sub_obj = dict(preset_info["ref_sub"])
 

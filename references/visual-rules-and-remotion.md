@@ -159,7 +159,7 @@ export const ZoomScreen: React.FC<{
 
 #### 画面本体标注的自由动态创作原则（零预设、零列举、零禁止）
 - **完全按文案与风格自主生成**：若有参考视频或动效库，忠实复刻其标注方式；无参考时，不预设、不列举也不禁止任何具体视觉形态，完全由模型根据当前文案内容、画面构图与视频风格气质，充分发挥 Remotion 实时动态渲染能力自主设计最有效的标注形态与动效。
-- **3 套预览风格各自独立 + 终版成片内部统一**：第 3 步的 3 套 15 秒候选风格各自独立设计贴合自身风格的动态标注表现，避免 3 套雷同；用户拍板后，同一条完整成片内部保持统一视觉语言。
+- **5 套预览风格各自独立 + 终版成片内部统一**：第 3 步的 5 套 15 秒候选风格各自独立设计贴合自身风格的动态标注表现，避免雷同；用户拍板后，同一条完整成片内部保持统一视觉语言。
 - **互斥校验**：所有 `<MediaHighlight />` 必须通过**严格互不重叠**的 `<Sequence from={from} durationInFrames={durationInFrames}>` 挂载，渲染前由 `validate_storyboard.py` 校验 `nextBox.startSec >= prevBox.endSec`。
 - **同步文字列表单点高亮**：若旁边配有解说文字清单，强调哪一行只点亮该行，其余行弱化（如 `opacity: 0.35`）。
 
@@ -179,19 +179,19 @@ export interface PiPConfig {
 ### 4.4 零预设自由设计：视觉风格、动效、候选字幕与 15 秒 HTML 预览渲染（铁律 1 & 2）
 
 #### 1) 零样式预设、拒绝廉价模板、严禁换皮敷衍
-先读 `口播字幕文件.srt` 判断解说方向、情绪与受众，**每次都从当前题材从零构思 3 套独立视觉方案与多套差异化字幕方案（不做任何默认配色、默认明暗、默认字幕款式或默认动效手法的限制与暗示）**：
-- **代码级防换皮硬约束 + 全片一致**：开场与实证场景必须拆分为 3 个独立布局组件（去色成黑白线框图仍一眼可辨）；用户选定后，**15 秒之后的全片中后段场景也必须延续该套风格的构图语法与动态质感，严禁前 15 秒精装、15 秒后退化成换皮模板**。
+先读 `口播字幕文件.srt` 判断解说方向、情绪与受众，**每次都从当前题材从零构思 5 套独立视觉方案与 5 款差异化字幕方案（不做任何默认配色、默认明暗、默认字幕款式或默认动效手法的限制与暗示）**：
+- **代码级防换皮硬约束 + 全片一致**：开场与实证场景必须拆分为 5 个独立布局组件（去色成黑白线框图仍一眼可辨）；用户选定后，**15 秒之后的全片中后段场景也必须延续该套风格的构图语法与动态质感，严禁前 15 秒精装、15 秒后退化成换皮模板**。
 - **画面饱满与持续动态**：主舞台禁止上下大片留白挤成干瘪横条，每个镜头进场后必须包含克制的持续呼吸动态，杜绝进场即定格的 PPT 感。
 - **发预览前与成片后双阶段强制自动抽帧自检**：使用 `scripts/check_render_frames.py` 分别在第 3 步样片与第 4 步全片渲染后批量抽帧并用 `read_file` 逐帧亲眼验收，不合格原地返工重渲并透明汇报自查次数与修复清单。
 
-3 套视觉方案必须在以下 **4 个维度** 真正拉开肉眼可辨的差异：
-1. **空间构图与视觉重心不同**：三套方案的画面分区比例、主次留白与视线动线不能雷同；
+5 套视觉方案必须在以下 **4 个维度** 真正拉开肉眼可辨的差异：
+1. **空间构图与视觉重心不同**：五套方案的画面分区比例、主次留白与视线动线不能雷同；
 2. **信息表达与文字动效机制不同**：每套方案独立设计文字出场、重点强调与数据/观点呈现的动效语言；
-3. **动画节奏与物理缓动气质不同**：三套方案在运动速度、弹性张力与镜头转场手感上呈现截然不同的节奏性格；
+3. **动画节奏与物理缓动气质不同**：五套方案在运动速度、弹性张力与镜头转场手感上呈现截然不同的节奏性格；
 4. **素材载体包装与材质肌理不同**：画布底纹、边界质感、光影层次与真实素材的封装形态各自成体系。
 
-#### 2) 候选字幕样式完全自由设计（通过 `preview_subtitles.json` 驱动预览与成片 1:1 一致）
-本 Skill **不预设、不暗示任何默认字幕款式**。无参考时由模型根据本片题材与风格自由原创 2～4 款差异化候选字幕（有参考视频/动效库时将参考字幕置顶第 1 位，再自由原创 2～3 款供对比），写入 `preview_subtitles.json` 传给 `build_preview_html.py`：
+#### 2) 5 款候选字幕样式完全自由设计（通过 `preview_subtitles.json` 驱动预览与成片 1:1 一致）
+本 Skill **不预设、不暗示任何默认字幕款式**。无参考时由模型根据本片题材与风格自由原创 **5 款**差异化候选字幕（有参考视频/动效库时将参考字幕置顶第 1 位，再自由原创 **4 款**供对比），写入 `preview_subtitles.json` 传给 `build_preview_html.py`：
 ```json
 [
   {
@@ -210,23 +210,31 @@ Remotion 成片渲染时直接用 `SubtitleBar` 组件（通过 `boxStyle` / `ke
 #### 3) 第 3 步前 15 秒渲染与 HTML 生成命令
 Remotion 入口组件接收解耦 Props：`{ themeId, subtitleStyleId, hideSubtitle, highlightKeywords, storyboard, subtitles }`。第 3 步按实际帧率仅渲染前 15 秒（例如 `fps=30` 用 `--frames=0-449`，`fps=60` 用 `--frames=0-899`）且置 `hideSubtitle: true`：
 ```bash
-# 按实际 fps 渲染前 15 秒样片（以 30fps 为例，60fps 则为 0-899）
+# 按实际 fps 渲染前 15 秒样片（5 套风格，以 30fps 为例，60fps 则为 0-899）
 npx remotion render src/index.ts MainVideo preview-style-1.mp4 --frames=0-449 --props=props-1.json --codec=h264 --pixel-format=yuv420p
 npx remotion render src/index.ts MainVideo preview-style-2.mp4 --frames=0-449 --props=props-2.json --codec=h264 --pixel-format=yuv420p
 npx remotion render src/index.ts MainVideo preview-style-3.mp4 --frames=0-449 --props=props-3.json --codec=h264 --pixel-format=yuv420p
+npx remotion render src/index.ts MainVideo preview-style-4.mp4 --frames=0-449 --props=props-4.json --codec=h264 --pixel-format=yuv420p
+npx remotion render src/index.ts MainVideo preview-style-5.mp4 --frames=0-449 --props=props-5.json --codec=h264 --pixel-format=yuv420p
 
-# 自动抽帧自检 3 条样片
+# 现场合成贴合本片文案与口吻的 1~2 首定制卡点 BGM（详见 references/bgm-guide.md）
+python scripts/generate_bgm.py bgm_score_1.json --out bgm_ai_1.mp3
+
+# 自动抽帧自检 5 条样片
 python scripts/check_render_frames.py --video preview-style-1.mp4 --storyboard storyboard.json --prefix s1 --out-dir .render-check
 python scripts/check_render_frames.py --video preview-style-2.mp4 --storyboard storyboard.json --prefix s2 --out-dir .render-check
 python scripts/check_render_frames.py --video preview-style-3.mp4 --storyboard storyboard.json --prefix s3 --out-dir .render-check
+python scripts/check_render_frames.py --video preview-style-4.mp4 --storyboard storyboard.json --prefix s4 --out-dir .render-check
+python scripts/check_render_frames.py --video preview-style-5.mp4 --storyboard storyboard.json --prefix s5 --out-dir .render-check
 
-# 生成交互式预览选型页（传入本片原创的 preview_subtitles.json；若复刻 motion-preset 追加 --motion-preset <目录>）
+# 生成交互式预览选型页（传入本片原创的 5 款 preview_subtitles.json 与定制卡点 --ai-bgm；若复刻 motion-preset 追加 --motion-preset <目录>）
 python scripts/build_preview_html.py \
   --styles-json preview_styles.json \
   --subtitle-styles-json preview_subtitles.json \
   --srt 口播字幕文件.srt \
   --topic "<解说方向>" \
   --aspect 16:9 \
+  --ai-bgm "<定制卡点曲名>=bgm_ai_1.mp3" \
   --keywords "<本片关键词1,关键词2,关键词3>" \
   --duration 15 \
   --output 风格与字幕预览.html

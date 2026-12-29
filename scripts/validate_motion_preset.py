@@ -256,9 +256,10 @@ def main() -> None:
                 if pat.search(content):
                     errors.append(f"{rel_tf}：{reason}")
             # 提醒是否混杂了多套未提纯的落选候选风格分支
-            if all(tag in content for tag in ("'style-1'", "'style-2'", "'style-3'")):
+            hit_styles = [tag for tag in ("'style-1'", "'style-2'", "'style-3'", "'style-4'", "'style-5'") if tag in content]
+            if len(hit_styles) >= 3:
                 warnings.append(
-                    f"{rel_tf} 疑似保留了全部 3 套候选风格分支（style-1/2/3），建议仅提纯最终拍板的那 1 套纯净风格。"
+                    f"{rel_tf} 疑似保留了多套候选风格分支（{', '.join(hit_styles)}），建议仅提纯最终拍板的那 1 套纯净风格。"
                 )
 
     # 6. 校验声明的实体音频与字体资产
