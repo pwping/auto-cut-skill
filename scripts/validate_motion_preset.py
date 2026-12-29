@@ -50,16 +50,47 @@ def resolve_rel(base_dir: Path, raw_path: str) -> Path:
     return p if p.is_absolute() else (base_dir / p).resolve()
 
 
-def check_export_in_file(file_path: Path, export_name: str) -> bool:
-    """检查文件是否导出了指定符号（支持 export const/function/class/type/interface/default 以及 export { ... }）。"""
-    text = file_path.read_text(encoding="utf-8", errors="replace")
-    esc = re.escape(export_name)
-    patterns = [
-        rf"\bexport\s+(?:declare\s+)?(?:const|let|var|function|class|type|interface|enum)\s+{esc}\b",
-        rf"\bexport\s*\{{[^}}]*\b{esc}\b[^}}]*\}}",
-        rf"\bexport\s+\*\s+from\b",
+def _resolve_reexport_target(base_file: Path, spec: str) -> Optional[Path]:
+    """解析相对路径导出目标（./Foo -> Foo.ts / Foo.tsx / Foo/index.ts / Foo/index.tsx）。"""
+    if not spec.startswith("."):
+        return None
+    raw = (base_file.parent / spec).resolve()
+    candidates = [
+        raw,
+        raw.with_suffix(".ts"),
+        raw.with_suffix(".tsx"),
+        raw / "index.ts",
+        raw / "index.tsx",
     ]
-    return any(re.search(pat, text) for pat in patterns)
+    for c in candidates:
+        if c.exists() and c.is_file():
+            return c
+    return None
+
+
+def check_export_in_file(file_path: Path, export_name: str, _visited: Optional[set] = None) -> bool:
+    """检查文件是否真正导出了指定符号（支持直接导出、export { ... } 以及递归追踪 export * from）。"""
+    visited = _visited if _visited is not None else set()
+    resolved = file_path.resolve()
+    if resolved in visited or not resolved.exists():
+        return False
+    visited.add(resolved)
+
+    text = resolved.read_text(encoding="utf-8", errors="replace")
+    esc = re.escape(export_name)
+    direct_patterns = [
+        rf"\bexport\s+(?:declare\s+)?(?:const|let|var|function|class|type|interface|enum)\s+{esc}\b",
+        rf"\bexport\s*\{{[^}}]*\b(?:as\s+)?{esc}\b[^}}]*\}}",
+    ]
+    if any(re.search(pat, text) for pat in direct_patterns):
+        return True
+
+    # 递归追踪 export * from './xxx'，避免任意 wildcard 导出绕过符号校验
+    for m in re.finditer(r"""\bexport\s+\*\s+from\s+['"]([^'"]+)['"]""", text):
+        target = _resolve_reexport_target(resolved, m.group(1))
+        if target and check_export_in_file(target, export_name, visited):
+            return True
+    return False
 
 
 def find_tsc(node_modules_arg: str, preset_dir: Path) -> Optional[Path]:

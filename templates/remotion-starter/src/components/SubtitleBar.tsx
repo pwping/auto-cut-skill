@@ -86,8 +86,8 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
   const parts = enableKeywordHighlight
     ? cleanText
         .split(kwRegex)
-        .filter((p) => p.length > 0)
         .map((p, idx) => ({ text: p, isKeyword: idx % 2 === 1 }))
+        .filter((item) => item.text.length > 0)
     : [{ text: cleanText, isKeyword: false }];
 
   const mergedBoxStyle: React.CSSProperties = {

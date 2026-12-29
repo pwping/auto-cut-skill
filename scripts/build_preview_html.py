@@ -647,8 +647,14 @@ const KW_REGEX = (() => {
 })();
 
 function formatKeywordHtml(raw) {
-  const safe = escapeHtml(raw);
-  return safe.replace(KW_REGEX, '<span class="kw">$1</span>');
+  return String(raw)
+    .split(KW_REGEX)
+    .map((part, idx) => {
+      if (!part) return "";
+      const escaped = escapeHtml(part);
+      return idx % 2 === 1 ? `<span class="kw">${escaped}</span>` : escaped;
+    })
+    .join("");
 }
 
 function fmtSec(sec) {
