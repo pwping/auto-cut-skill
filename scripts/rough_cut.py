@@ -156,6 +156,50 @@ def supports_fps_mode() -> bool:
         return False
 
 
+def detect_filter_complex_script_flag() -> str:
+    """
+    全版本兼容探测滤镜脚本参数：
+    - FFmpeg 7.0+ 引入并推荐 `-/filter_complex <file>`，FFmpeg 9.x 已彻底移除旧的 `-filter_complex_script`；
+    - 老版本 FFmpeg 4/5/6 自动回退 `-filter_complex_script`。
+    """
+    tf_path: Optional[str] = None
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8", delete=False) as tf:
+            tf.write("[0:a]anull[aout]")
+            tf_path = tf.name
+        proc = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=0.05",
+                "-/filter_complex",
+                tf_path,
+                "-map",
+                "[aout]",
+                "-f",
+                "null",
+                "-",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=6,
+        )
+        if proc.returncode == 0:
+            return "-/filter_complex"
+    except Exception:
+        pass
+    finally:
+        if tf_path and os.path.exists(tf_path):
+            os.remove(tf_path)
+    return "-filter_complex_script"
+
+
 def parse_silence_spans(
     log_text: str,
     total_duration: Optional[float] = None,
@@ -735,7 +779,7 @@ def render_single_pass(
     def _run_with_codec(codec_name: str) -> None:
         cmd = ["ffmpeg", "-y", "-hide_banner", "-i", str(input_path)]
         if filter_script_path:
-            cmd += ["-filter_complex_script", filter_script_path]
+            cmd += [detect_filter_complex_script_flag(), filter_script_path]
         else:
             cmd += ["-filter_complex", compact_graph]
         if has_video:

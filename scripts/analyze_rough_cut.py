@@ -13,9 +13,11 @@
 import argparse
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -724,8 +726,13 @@ def build_splice_reel(
             cursor += 0.30
 
     fc = ";".join(filter_parts) + f";{''.join(concat_tags)}concat=n={len(concat_tags)}:v=0:a=1[out]"
-    subprocess.run(
-        [
+    fc_script_path: Optional[str] = None
+    if len(fc) > 4000:
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8", delete=False) as tf:
+            tf.write(fc)
+            fc_script_path = tf.name
+    try:
+        cmd = [
             "ffmpeg",
             "-y",
             "-hide_banner",
@@ -733,20 +740,66 @@ def build_splice_reel(
             "error",
             "-i",
             str(media_path),
-            "-filter_complex",
-            fc,
-            "-map",
-            "[out]",
-            "-ac",
-            "1",
-            "-ar",
-            "16000",
-            "-b:a",
-            "32k",
-            str(out_reel),
-        ],
-        check=True,
-    )
+        ]
+        if fc_script_path:
+            # 优先使用 FFmpeg 7+ 标准的 -/filter_complex，旧版回退 -filter_complex_script
+            try:
+                subprocess.run(
+                    cmd
+                    + [
+                        "-/filter_complex",
+                        fc_script_path,
+                        "-map",
+                        "[out]",
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "16000",
+                        "-b:a",
+                        "32k",
+                        str(out_reel),
+                    ],
+                    check=True,
+                )
+            except subprocess.CalledProcessError:
+                subprocess.run(
+                    cmd
+                    + [
+                        "-filter_complex_script",
+                        fc_script_path,
+                        "-map",
+                        "[out]",
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "16000",
+                        "-b:a",
+                        "32k",
+                        str(out_reel),
+                    ],
+                    check=True,
+                )
+        else:
+            subprocess.run(
+                cmd
+                + [
+                    "-filter_complex",
+                    fc,
+                    "-map",
+                    "[out]",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "16000",
+                    "-b:a",
+                    "32k",
+                    str(out_reel),
+                ],
+                check=True,
+            )
+    finally:
+        if fc_script_path and os.path.exists(fc_script_path):
+            os.remove(fc_script_path)
     return reel_map
 
 

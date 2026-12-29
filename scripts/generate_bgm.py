@@ -538,7 +538,7 @@ def master_with_ffmpeg(raw_wav: Path, out_path: Path, vocal_pocket: bool = True)
     if vocal_pocket:
         af_parts.append("equalizer=f=2200:t=q:w=1.2:g=-2.5")
     af_parts.append("aecho=0.8:0.75:32:0.14")
-    af_parts.append("alimiter=limit=-1.2dB:attack=5:release=60")
+    af_parts.append("alimiter=limit=0.871:attack=5:release=60")
     af = ",".join(af_parts)
 
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(raw_wav), "-af", af, "-ar", "48000", "-ac", "2"]
