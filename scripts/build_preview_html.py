@@ -1253,7 +1253,7 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="生成视觉风格 × 字幕样式 × BGM 交互式审片页")
-    parser.add_argument("--styles-json", required=True, help="风格列表 JSON 文件路径（1~5 套候选风格及对应预览视频路径）")
+    parser.add_argument("--styles-json", required=True, help="风格列表 JSON 文件路径（1~3 套候选风格及对应预览视频路径）")
     parser.add_argument("--srt", default="口播字幕文件.srt", help="SRT 字幕文件路径（自动截取预览时长内字幕）")
     parser.add_argument("--duration", type=float, default=15.0, help="样片预览时长秒数（默认 15.0）")
     parser.add_argument("--keywords", default="", help="可选：当前视频关键词高亮词（逗号分隔，无业务写死）")

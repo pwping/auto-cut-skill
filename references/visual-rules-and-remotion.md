@@ -159,7 +159,7 @@ export const ZoomScreen: React.FC<{
 
 #### 画面本体标注的自由动态创作原则（零预设、零列举、零禁止）
 - **完全按文案与风格自主生成**：若有参考视频或动效库，忠实复刻其标注方式；无参考时，不预设、不列举也不禁止任何具体视觉形态，完全由模型根据当前文案内容、画面构图与视频风格气质，充分发挥 Remotion 实时动态渲染能力自主设计最有效的标注形态与动效。
-- **5 套预览风格各自独立 + 终版成片内部统一**：第 3 步的 5 套 15 秒候选风格各自独立设计贴合自身风格的动态标注表现，避免雷同；用户拍板后，同一条完整成片内部保持统一视觉语言。
+- **3 套预览风格各自独立 + 终版成片内部统一**：第 3 步的 3 套 15 秒候选风格各自独立设计贴合自身风格的动态标注表现，避免雷同；用户拍板后，同一条完整成片内部保持统一视觉语言。
 - **互斥校验**：所有 `<MediaHighlight />` 必须通过**严格互不重叠**的 `<Sequence from={from} durationInFrames={durationInFrames}>` 挂载，渲染前由 `validate_storyboard.py` 校验 `nextBox.startSec >= prevBox.endSec`。
 - **同步文字列表单点高亮**：若旁边配有解说文字清单，强调哪一行只点亮该行，其余行弱化（如 `opacity: 0.35`）。
 
@@ -178,20 +178,21 @@ export interface PiPConfig {
 
 ### 4.4 零预设自由设计：视觉风格、动效、候选字幕与 15 秒 HTML 预览渲染（铁律 1 & 2）
 
-#### 1) 零样式预设、拒绝廉价模板、严禁换皮敷衍
-先读 `口播字幕文件.srt` 判断解说方向、情绪与受众，**每次都从当前题材从零构思 5 套独立视觉方案与 5 款差异化字幕方案（不做任何默认配色、默认明暗、默认字幕款式或默认动效手法的限制与暗示）**：
-- **代码级防换皮硬约束 + 全片一致**：开场与实证场景必须拆分为 5 个独立布局组件（去色成黑白线框图仍一眼可辨）；用户选定后，**15 秒之后的全片中后段场景也必须延续该套风格的构图语法与动态质感，严禁前 15 秒精装、15 秒后退化成换皮模板**。
-- **画面饱满与持续动态**：主舞台禁止上下大片留白挤成干瘪横条，每个镜头进场后必须包含克制的持续呼吸动态，杜绝进场即定格的 PPT 感。
-- **发预览前与成片后双阶段强制自动抽帧自检**：使用 `scripts/check_render_frames.py` 分别在第 3 步样片与第 4 步全片渲染后批量抽帧并用 `read_file` 逐帧亲眼验收，不合格原地返工重渲并透明汇报自查次数与修复清单。
+#### 1) 零污染纯内容驱动原创、空间拓扑强制两两互斥
+在没有任何参考视频或动效库的前提下，先通读 `口播字幕文件.srt` 并审阅本次提供的全部素材，**完全依据当前这支视频的文案内容、情绪口吻与素材特征，从零自由构思 3 套独立视觉方案与 3 款差异化字幕方案（绝不预设、不暗示、不套用任何固定风格词、固定配色、固定布局公式或历史模板）**：
+- **严禁 3 套风格共享同一个分镜版式骨架**：写代码前必须先核对前 15 秒每个镜头的**空间拓扑互斥性**——3 套方案各自写成独立的顶层视觉组件，在空间结构、信息载体与视觉叙事上彼此完全拉开差距（去掉颜色变成纯线框图后，1×3 并排一眼能看出 3 种截然不同的骨架，严禁换皮敷衍）。
+- **画面饱满与持续动态**：严禁画出大面积空洞留白的空框；每个镜头进场后必须包含克制的持续呼吸动态，杜绝进场即定格的 PPT 感。
+- **全片一致性**：用户选定某套风格后，**15 秒之后的全片中后段场景也必须延续该套风格的构图语法与动态质感，严禁前 15 秒精装、15 秒后退化成换皮模板**。
+- **去色线框防换皮 + 逐帧双阶段强制自检**：第 3 步渲染完 3 套样片后，必须先跑 `check_render_frames.py --compare-videos ...` 生成**同秒 1×3 彩色图与去色线框骨架对比图**，用 `read_file` 亲眼核对——发现任意两套在线框下布局雷同必须立即推倒重写其中一套的布局结构并重渲；第 4 步全片渲染后同样逐帧抽检并透明汇报自查次数与修复清单。
 
-5 套视觉方案必须在以下 **4 个维度** 真正拉开肉眼可辨的差异：
-1. **空间构图与视觉重心不同**：五套方案的画面分区比例、主次留白与视线动线不能雷同；
-2. **信息表达与文字动效机制不同**：每套方案独立设计文字出场、重点强调与数据/观点呈现的动效语言；
-3. **动画节奏与物理缓动气质不同**：五套方案在运动速度、弹性张力与镜头转场手感上呈现截然不同的节奏性格；
+3 套视觉方案必须在以下 **4 个维度** 真正拉开肉眼可辨的差异：
+1. **空间构图与视觉重心不同**：三套方案的画面分区比例、主次留白与视线动线不能雷同；
+2. **信息表达与文字动效机制不同**：每套方案独立设计文字出场、重点强调与观点呈现的动效语言；
+3. **动画节奏与物理缓动气质不同**：三套方案在运动速度、弹性张力与镜头转场手感上呈现截然不同的节奏性格；
 4. **素材载体包装与材质肌理不同**：画布底纹、边界质感、光影层次与真实素材的封装形态各自成体系。
 
-#### 2) 5 款候选字幕样式完全自由设计（通过 `preview_subtitles.json` 驱动预览与成片 1:1 一致）
-本 Skill **不预设、不暗示任何默认字幕款式**。无参考时由模型根据本片题材与风格自由原创 **5 款**差异化候选字幕（有参考视频/动效库时将参考字幕置顶第 1 位，再自由原创 **4 款**供对比），写入 `preview_subtitles.json` 传给 `build_preview_html.py`：
+#### 2) 3 款候选字幕样式完全自由设计（通过 `preview_subtitles.json` 驱动预览与成片 1:1 一致）
+本 Skill **不预设、不暗示任何默认字幕款式**。无参考时由模型根据本片文案与风格从零原创 **3 款**差异化候选字幕（有参考视频/动效库时将参考字幕置顶第 1 位，再从零原创 **2 款**供对比），写入 `preview_subtitles.json` 传给 `build_preview_html.py`：
 ```json
 [
   {
@@ -210,24 +211,25 @@ Remotion 成片渲染时直接用 `SubtitleBar` 组件（通过 `boxStyle` / `ke
 #### 3) 第 3 步前 15 秒渲染与 HTML 生成命令
 Remotion 入口组件接收解耦 Props：`{ themeId, subtitleStyleId, hideSubtitle, highlightKeywords, storyboard, subtitles }`。第 3 步按实际帧率仅渲染前 15 秒（例如 `fps=30` 用 `--frames=0-449`，`fps=60` 用 `--frames=0-899`）且置 `hideSubtitle: true`：
 ```bash
-# 按实际 fps 渲染前 15 秒样片（5 套风格，以 30fps 为例，60fps 则为 0-899）
+# 按实际 fps 渲染前 15 秒样片（3 套风格，以 30fps 为例，60fps 则为 0-899）
 npx remotion render src/index.ts MainVideo preview-style-1.mp4 --frames=0-449 --props=props-1.json --codec=h264 --pixel-format=yuv420p
 npx remotion render src/index.ts MainVideo preview-style-2.mp4 --frames=0-449 --props=props-2.json --codec=h264 --pixel-format=yuv420p
 npx remotion render src/index.ts MainVideo preview-style-3.mp4 --frames=0-449 --props=props-3.json --codec=h264 --pixel-format=yuv420p
-npx remotion render src/index.ts MainVideo preview-style-4.mp4 --frames=0-449 --props=props-4.json --codec=h264 --pixel-format=yuv420p
-npx remotion render src/index.ts MainVideo preview-style-5.mp4 --frames=0-449 --props=props-5.json --codec=h264 --pixel-format=yuv420p
 
 # 现场合成贴合本片文案与口吻的 1~2 首定制卡点 BGM（详见 references/bgm-guide.md）
 python scripts/generate_bgm.py bgm_score_1.json --out bgm_ai_1.mp3
 
-# 自动抽帧自检 5 条样片
+# 生成 3 套风格同秒 1×3 彩色 + 去色线框骨架对比图（防换皮硬卡点，任意两套线框雷同必须推倒重做布局）
+python scripts/check_render_frames.py \
+  --compare-videos preview-style-1.mp4,preview-style-2.mp4,preview-style-3.mp4 \
+  --storyboard storyboard.json --out-dir .render-check
+
+# 自动抽帧自检 3 条样片细节
 python scripts/check_render_frames.py --video preview-style-1.mp4 --storyboard storyboard.json --prefix s1 --out-dir .render-check
 python scripts/check_render_frames.py --video preview-style-2.mp4 --storyboard storyboard.json --prefix s2 --out-dir .render-check
 python scripts/check_render_frames.py --video preview-style-3.mp4 --storyboard storyboard.json --prefix s3 --out-dir .render-check
-python scripts/check_render_frames.py --video preview-style-4.mp4 --storyboard storyboard.json --prefix s4 --out-dir .render-check
-python scripts/check_render_frames.py --video preview-style-5.mp4 --storyboard storyboard.json --prefix s5 --out-dir .render-check
 
-# 生成交互式预览选型页（传入本片原创的 5 款 preview_subtitles.json 与定制卡点 --ai-bgm；若复刻 motion-preset 追加 --motion-preset <目录>）
+# 生成交互式预览选型页（传入本片原创的 3 款 preview_subtitles.json 与定制卡点 --ai-bgm；若复刻 motion-preset 追加 --motion-preset <目录>）
 python scripts/build_preview_html.py \
   --styles-json preview_styles.json \
   --subtitle-styles-json preview_subtitles.json \
@@ -241,23 +243,9 @@ python scripts/build_preview_html.py \
 ```
 用户选定后，第 4 步将 `preview_selection.json` 的配置写入 `props-final.json`（`hideSubtitle: false`）渲染完整全片！
 
-- **常见高阶 Remotion 信息图组件方向**（按全品类口播语义自由创意组合，用 `spring` 驱动交错入场，不限于以下示例）：
-  1. **数据与趋势**：动态柱状图 / 折线图 / 进度条 / 大数字跳动与划价冲击卡。
-  2. **对比与评测**：双栏/多栏撞色 VS 对比卡、参数对比表。
-  3. **时间线与流程**：动态时间轴、步骤流程图、因果节点连线。
-  4. **清单与矩阵**：2～4 列并列图标/标签矩阵、逐条解锁高亮清单、思维导图。
-  5. **金句、故事与互动**：杂志感引用金句卡、聊天气泡还原、评论区投票/互动卡片。
-  6. **真实素材窗口**：将用户提供的图片、视频（含录屏）或文档素材包装成契合当前风格的精致窗口，并支持局部推近与画面标注。
-
-### 4.5 多版式灵活编排（铁律 7）
-严禁全片套用同一套死板模板（既不许全片网图撑满，也不许机械地每屏都是左 2/3 网图 + 右 1/3 小字）。主舞台（由 `getSafeAreaPadding` 避开 PiP 头像与底部字幕区）应根据每句口播的逻辑在以下构图间自由切换：
-
-| 版式标识 (`layout`) | 适用场景 | 构图与动效要点 |
-| :--- | :--- | :--- |
-| `infographic-stage` | 概念、数据、价格、警示、清单讲解（高频主力） | 左侧/居中大主舞台渲染高视觉冲击力信息图卡片（图表、大数字、逐条解锁清单），大字号清晰易读 |
-| `vs-compare` | 两方优劣、前后对比 | 主舞台左右双栏撞色卡片 + 中间 `VS` 弹性徽章 |
-| `card-matrix` | 多地区、多工具、多平台罗列 | 2～4 张等宽卡片横向交错弹入（配真实官方图标或国别标签） |
-| `evidence-focus` | 展示用户提供的图片、视频（含录屏）或文档素材 | 精致窗口化包装 + 第一时间推近聚焦与画面标注：**素材已明显展现口播内容时直接居中独立展示，不画蛇添足加旁白动效**；仅在素材不足以表达全部要点时，采用**约 2/3 素材窗 + 1/3 炫酷文字动效（左右可互换）**补充解说 |
+### 4.5 单片内多版式节奏变化（铁律 7 · 严禁 3 套候选风格撞车同一版式）
+- **针对第 3 步的 3 套候选风格**：严禁让 3 套风格在同一镜头上机械套用同一种布局骨架——每套风格必须依据本次文案与素材发展出各自独立的空间编排与视觉叙事语法。
+- **针对单条视频内部的节奏起伏**：严禁全片从头到尾只用一种构图，主舞台（由 `getSafeAreaPadding` 避开 PiP 头像与底部字幕区）应随口播语义疏密有致地切换空间重心与信息表达形态；展示真实素材时遵循克制按需原则——素材本身已清晰表达口播内容时直接让素材做主角，绝不画蛇添足堆砌重复解说。
 | `full-speaker` | 开场破冰、结尾总结、评论区互动 | 切回真人全屏口播，叠加轻巧互动标签/投票卡片 |
 | `split-top`（竖屏） | 竖屏 9:16 下的信息图与素材解说 | 中上部信息图/证据窗口 + 下部安全区内高亮要点与字幕，避开底部 20% 与右侧 15% 遮挡区 |
 

@@ -37,9 +37,7 @@
     "candidateThemes": [
       { "id": "style-1", "name": "<风格1名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-1.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] },
       { "id": "style-2", "name": "<风格2名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-2.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] },
-      { "id": "style-3", "name": "<风格3名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-3.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] },
-      { "id": "style-4", "name": "<风格4名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-4.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] },
-      { "id": "style-5", "name": "<风格5名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-5.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] }
+      { "id": "style-3", "name": "<风格3名称>", "badge": "AI 原创", "desc": "<推荐理由>", "video": "preview-style-3.mp4", "colors": ["<主背景HEX>", "<主色HEX>", "<强调色HEX>"] }
     ],
     "chapterBar": true
   },

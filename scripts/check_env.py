@@ -68,12 +68,13 @@ def main() -> None:
             "version": run_version([ffmpeg_path, "-version"]) if ffmpeg_path else None,
         },
         "whisper": {
-            "installed": bool(has_faster_whisper or has_openai_whisper or whisper_cli),
+            "installed": bool(has_faster_whisper),
             "faster_whisper": has_faster_whisper,
-            "openai_whisper": has_openai_whisper,
+            "openai_whisper_legacy": has_openai_whisper,
             "whisper_cli": whisper_cli,
             "cuda_available": detect_cuda(),
-            "recommended_model": "large-v3-turbo",
+            "recommended_engine": "faster-whisper",
+            "recommended_model": "large-v3",
         },
         "node": {
             "installed": bool(node_path and npm_path),
@@ -91,13 +92,15 @@ def main() -> None:
                 "summary": "开源免费音视频剪辑引擎，完全本地运行，体积约 100MB。",
             }
         )
-    if not result["whisper"]["installed"]:
+    if not has_faster_whisper:
         missing.append(
             {
-                "name": "whisper",
+                "name": "faster-whisper",
+                "install_cmd": "pip install faster-whisper",
                 "summary": (
-                    "开源免费本地语音识别工具（推荐 faster-whisper + large-v3-turbo 中文模型），"
-                    "不收费、无需联网上传视频，模型体积约 1.6GB（首次下载耗时较久，后续永久离线复用）。"
+                    "一步到位安装目前精度最高、带内置静音检测（Silero VAD）的本地离线语音识别引擎 "
+                    "faster-whisper + large-v3 旗舰模型（开源免费、视频绝不上传云端；"
+                    "比旧版 openai-whisper 纯 CPU 快 3～4 倍且切点更精准；首次下载模型约 3GB，之后永久离线复用）。"
                 ),
             }
         )
@@ -105,7 +108,7 @@ def main() -> None:
         missing.append(
             {
                 "name": "node",
-                "summary": "开源免费 JavaScript 运行时，用于阶段 3 Remotion 动效视频渲染，安装包约 30MB。",
+                "summary": "开源免费 JavaScript 运行时，用于第 3/4 步 Remotion 动效视频渲染，安装包约 30MB。",
             }
         )
 

@@ -24,6 +24,7 @@ out/
 !assets/
 !assets/**
 keep_segments.json
+.raw_words.json
 storyboard.json
 sfx_actions.json
 sfx_actions_preview.json

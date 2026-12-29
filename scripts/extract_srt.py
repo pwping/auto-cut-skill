@@ -216,11 +216,19 @@ def transcribe_with_faster_whisper(
             device = "cpu"
 
     compute_type = "float16" if device == "cuda" else "int8"
-    log_progress(f"正在加载 faster-whisper 模型 {model_name} (device={device}, compute={compute_type})...")
+    log_progress(f"正在加载 faster-whisper 旗舰模型 {model_name} (device={device}, compute={compute_type})...")
     model = WhisperModel(model_name, device=device, compute_type=compute_type)
     kwargs: Dict[str, Any] = {
         "vad_filter": True,
+        "vad_parameters": {
+            "min_silence_duration_ms": 300,
+            "speech_pad_ms": 80,
+        },
         "word_timestamps": True,
+        "beam_size": 5,
+        "best_of": 5,
+        "temperature": 0.0,
+        "condition_on_previous_text": False,
     }
     if language and language.lower() != "auto":
         kwargs["language"] = language
@@ -260,9 +268,16 @@ def transcribe_with_openai_whisper(
     import whisper  # type: ignore
 
     resolved_device = None if device == "auto" else device
-    log_progress(f"正在加载 openai-whisper 模型 {model_name} (device={device})...")
+    log_progress(f"正在加载 openai-whisper 兜底模型 {model_name} (device={device})...（建议安装 faster-whisper 以获得 VAD 精准切点与 3~4 倍提速）")
     model = whisper.load_model(model_name, device=resolved_device)
-    kwargs: Dict[str, Any] = {"word_timestamps": True, "verbose": False}
+    kwargs: Dict[str, Any] = {
+        "word_timestamps": True,
+        "beam_size": 5,
+        "best_of": 5,
+        "temperature": 0.0,
+        "condition_on_previous_text": False,
+        "verbose": False,
+    }
     if language and language.lower() != "auto":
         kwargs["language"] = language
     if prompt:
@@ -306,7 +321,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="使用 Whisper 提取精准词级对齐 SRT 字幕")
     parser.add_argument("--input", required=True, help="输入音视频路径")
     parser.add_argument("--output", default="口播字幕文件.srt", help="输出 SRT 文件路径")
-    parser.add_argument("--model", default="large-v3-turbo", help="Whisper 模型名（默认 large-v3-turbo）")
+    parser.add_argument("--model", default="large-v3", help="Whisper 模型名（默认最高精度旗舰 large-v3）")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"], help="推理设备")
     parser.add_argument("--language", default="zh", help="识别语言（默认 zh；传 auto 自动检测）")
     parser.add_argument("--max-chars", type=int, default=16, help="单行最大字数（默认 16，完整保留英文词）")
