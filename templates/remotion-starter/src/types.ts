@@ -27,7 +27,6 @@ export interface HighlightItem {
   style: HighlightStyleId;
   color?: string;
   label?: string;
-  labelPosition?: 'auto' | 'top' | 'bottom' | 'right';
   box: { x: number; y: number; w: number; h: number };
 }
 

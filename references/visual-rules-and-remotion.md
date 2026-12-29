@@ -112,7 +112,7 @@
 - `templates/remotion-starter/src/utils/timing.ts`：提供 `secToFrameRange(startSec, endSec, fps)` 精确无缝计算每个 `<Sequence>` 的 `from` 与 `durationInFrames`（使用 `Math.round(end * fps) - Math.round(start * fps)` 彻底消灭 1 帧闪烁/重叠），以及 `getSafeAreaPadding` 自动计算横竖屏安全区。
 - `templates/remotion-starter/src/components/SubtitleBar.tsx`：纯技术底座字幕容器（零预设皮肤），负责时间轴精确同步、行尾标点清理、横竖屏安全区定位、自动换行与关键词分段，具体视觉样式完全由本片自由设计传入。
 - `templates/remotion-starter/src/components/SpeakerPiP.tsx`：完整实现 `PiPConfig`（四角位置、三种形状、自定义尺寸与安全区避让）。
-- `templates/remotion-starter/src/components/MediaHighlight.tsx`：纯定位与防裁切标注锚点容器（零预设皮肤），自动判断上沿 `y < 14%` 建议 `bottom`，具体标注形态完全由本片自由原创设计。
+- `templates/remotion-starter/src/components/MediaHighlight.tsx`：纯坐标锚点容器（零形态暗示、零预设皮肤），保证随素材缩放容器不偏移，具体动态视觉引导形态 100% 由模型自由创作。
 
 ### 4.1 录屏一上来即推近操作处（铁律 4）
 切入录屏的前 10–15 帧内平滑推近到目标操作焦点 `(focusX%, focusY%)`：
@@ -155,11 +155,11 @@ export const ZoomScreen: React.FC<{
 - **防偏移核心规则**：
   1. 标注层 `<MediaHighlight />` **必须挂载在素材同一个 `transform: scale(...)` 容器内部**，保证录屏推近（Zoom-in）时标注死死咬住目标不跑偏。
   2. 同一场景内切换不同录屏片段时，每个 `<OffthreadVideo startFrom={...} />` **必须包裹在独立的 `<Sequence from={...}>` 中**，确保内部帧号归零，严禁三元切换导致 `startFrom + 当前帧` 叠加跑偏。
-  3. 标注框靠近图片顶部（`y < 14%`）时，标签自动切到框底外侧（`labelPosition="auto"` 已内置此逻辑），防止被顶栏或 `overflow: hidden` 裁切。
+  3. 任何动态标注及其附带说明（如有）均不得超出容器被裁切、不得遮挡画面核心正文。
 
-#### 画面本体标注的自由设计与全片统一原则（零预设、零暗示）
-- **完全自由原创**：若提供了参考视频或动效库，直接忠实复刻其标注形态；无参考时，**不做任何默认样式限制或暗示**，由模型根据当前视频的整体视觉气质与题材自由原创最合适的标注形式与动效（依托 `templates/remotion-starter/src/components/MediaHighlight.tsx` 锚点容器实现缩放跟随与上沿防裁切）。
-- **全片唯一标注风格（严禁混用）**：一旦为本片设计定下标注风格，**整支视频的所有画面标注必须保持视觉语言一致**（`style` 标识全片统一，由 `validate_storyboard.py` 自动拦截混用）。
+#### 画面本体标注的自由动态创作原则（零预设、零列举、零禁止）
+- **完全按文案与风格自主生成**：若有参考视频或动效库，忠实复刻其标注方式；无参考时，不预设、不列举也不禁止任何具体视觉形态，完全由模型根据当前文案内容、画面构图与视频风格气质，充分发挥 Remotion 实时动态渲染能力自主设计最有效的标注形态与动效。
+- **3 套预览风格各自独立 + 终版成片内部统一**：第 3 步的 3 套 15 秒候选风格各自独立设计贴合自身风格的动态标注表现，避免 3 套雷同；用户拍板后，同一条完整成片内部保持统一视觉语言。
 - **互斥校验**：所有 `<MediaHighlight />` 必须通过**严格互不重叠**的 `<Sequence from={from} durationInFrames={durationInFrames}>` 挂载，渲染前由 `validate_storyboard.py` 校验 `nextBox.startSec >= prevBox.endSec`。
 - **同步文字列表单点高亮**：若旁边配有解说文字清单，强调哪一行只点亮该行，其余行弱化（如 `opacity: 0.35`）。
 

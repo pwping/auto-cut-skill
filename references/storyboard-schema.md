@@ -60,8 +60,8 @@
       { "element": "主标题", "trajectory": "translateY(28px -> 0) + opacity(0 -> 1)", "enterOffsetMs": 0, "durationMs": 320 },
       { "element": "重点卡片", "trajectory": "scale(0.94 -> 1) + opacity(0 -> 1)", "enterOffsetMs": 120, "durationMs": 380 }
     ],
-    "subtitleStyle": "深色胶囊，关键词高亮",
-    "highlightBoxStyle": "利落描边高亮框 + 周边柔和弱化",
+    "subtitleStyle": "<提取自参考视频的字幕风格描述>",
+    "highlightStyle": "<提取自参考视频的画面标注形态描述>",
     "audioSfx": "清晰克制卡点音效 + 人声闪避 BGM",
     "abCompareRounds": 1
   },
@@ -137,18 +137,14 @@
         {
           "startSec": 6.0,
           "endSec": 9.2,
-          "style": "<本片自由原创并全片统一的标注风格标识>",
-          "color": "#FACC15",
-          "labelPosition": "auto",
+          "style": "<本片自由原创并全片统一的动态标注标识>",
           "box": { "x": 18, "y": 38, "w": 52, "h": 8 },
           "label": "环境自检命令"
         },
         {
           "startSec": 9.3,
           "endSec": 12.5,
-          "style": "<本片自由原创并全片统一的标注风格标识>",
-          "color": "#34D399",
-          "labelPosition": "auto",
+          "style": "<本片自由原创并全片统一的动态标注标识>",
           "box": { "x": 18, "y": 54, "w": 46, "h": 8 },
           "label": "检测通过输出"
         }
@@ -302,10 +298,9 @@ motion-preset/
     "refSubtitleFile": "ref-subtitle.json"
   },
   "highlight": {
-    "uniqueStyle": "<本片全片统一的标注风格标识>",
-    "description": "<本片原创或复刻的标注形态与动效描述>",
-    "adaptiveLabelPlacement": "auto (y < 14% 自动切 bottom)",
-    "exclusiveRule": "全片全局统一只用这一种标注样式，且严格互斥（上一个消失下一个才出现）"
+    "uniqueStyle": "<本片最终定版的动态标注风格标识>",
+    "description": "<本片原创或复刻的 Remotion 动态标注形态描述>",
+    "exclusiveRule": "同一条成片内保持视觉语言统一，且严格互斥（上一个消失下一个才出现）"
   },
   "pip": {
     "enabled": true,
