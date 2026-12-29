@@ -936,11 +936,6 @@ def main() -> None:
         help="静音段检测阈值 dB（默认 -35.0）",
     )
     parser.add_argument(
-        "--audio-only",
-        action="store_true",
-        help="极速纯音频自检模式：跳过视频编码，2~3 秒出纯音频草稿（默认 .rough_cut_draft.mp3），切点定稿后再去掉本参数一次性出视频",
-    )
-    parser.add_argument(
         "--video-codec",
         default="auto",
         help="视频编码器（默认 auto 自动探测本机可用硬编 nvenc/qsv/amf/videotoolbox，无硬编回退 libx264）",
@@ -971,7 +966,7 @@ def main() -> None:
     raw_segments = json.loads(segments_path.read_text(encoding="utf-8"))
     media_info = probe_media(input_path)
     total_duration = float(media_info["duration"])
-    has_video = bool(media_info["has_video"]) and (not args.audio_only)
+    has_video = bool(media_info["has_video"])
     target_fps = args.fps if args.fps is not None else media_info["fps"]
     audio_start_offset = float(media_info.get("audio_start_time", 0.0) or 0.0)
 
@@ -1023,12 +1018,10 @@ def main() -> None:
             if max_db is None or (max_db + applied_gain_db) > -1.5:
                 audio_filters.append(f"alimiter=limit={ALIMITER_LIMIT_LINEAR}:attack=5:release=50")
 
-    ext = ".mp4" if has_video else (".mp3" if args.audio_only else ".m4a")
+    ext = ".mp4" if has_video else ".m4a"
     if args.output:
         output_path = Path(args.output).resolve()
         output_path.parent.mkdir(parents=True, exist_ok=True)
-    elif args.audio_only:
-        output_path = output_dir / ".rough_cut_draft.mp3"
     elif args.overwrite:
         output_path = output_dir / f"{args.base_name}{ext}"
     else:
@@ -1066,18 +1059,9 @@ def main() -> None:
             audio_start_offset=audio_start_offset,
         )
 
-    # 计算剪辑后成片中每个拼接点的时间位置（秒），方便剪后按点抽听复检
-    splice_points_sec: List[float] = []
-    acc = 0.0
-    for idx, (s, e) in enumerate(segments):
-        acc += (e - s)
-        if idx < len(segments) - 1:
-            splice_points_sec.append(round(acc, 2))
-
     kept_duration = sum(e - s for s, e in segments)
     summary: Dict[str, Any] = {
         "output_file": str(output_path),
-        "audio_only": bool(args.audio_only),
         "video_codec_used": used_codec,
         "segments_count": len(segments),
         "batched_concat": used_batched,
@@ -1091,7 +1075,6 @@ def main() -> None:
         "pad_end_sec": pad_end,
         "snap_to_valley_applied": snap_applied,
         "snapped_boundaries_count": snapped_boundaries,
-        "splice_points_sec": splice_points_sec,
         "final_segments": [{"start": s, "end": e} for s, e in segments],
         "audio_analysis": audio_stats,
         "applied_linear_gain_db": applied_gain_db,

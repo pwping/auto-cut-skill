@@ -220,7 +220,6 @@ def transcribe_with_faster_whisper(
     prompt: Optional[str],
     beam_size: int = 5,
     cpu_threads: int = 0,
-    fast_mode: bool = False,
 ) -> tuple[List[Dict[str, Any]], str, str]:
     from faster_whisper import WhisperModel  # type: ignore
 
@@ -235,7 +234,7 @@ def transcribe_with_faster_whisper(
     # 跨硬件自适应：默认使用兼顾速度与精度的 medium 模型，支持用户显式指定其他模型
     resolved_model = "medium" if model_name == "auto" else model_name
 
-    effective_beam = 1 if fast_mode else max(1, beam_size)
+    effective_beam = max(1, beam_size)
     effective_threads = resolve_cpu_threads(cpu_threads) if device == "cpu" else 0
     compute_type = "float16" if device == "cuda" else "int8"
 
@@ -369,8 +368,7 @@ def main() -> None:
         help="Whisper 模型名（默认 medium，兼顾速度与中文口播识别精度）",
     )
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"], help="推理设备")
-    parser.add_argument("--fast", action="store_true", help="粗剪快速定位模式：beam_size=1 且纯 CPU 自动用 large-v3-turbo（提速 4~6 倍）")
-    parser.add_argument("--beam-size", type=int, default=5, help="解码 beam_size（默认 5；--fast 模式下自动设为 1）")
+    parser.add_argument("--beam-size", type=int, default=5, help="解码 beam_size（默认 5）")
     parser.add_argument("--cpu-threads", type=int, default=0, help="CPU 推理线程数（默认 0 自动按本机核心数自适应）")
     parser.add_argument("--language", default="zh", help="识别语言（默认 zh；传 auto 自动检测）")
     parser.add_argument("--max-chars", type=int, default=16, help="单行最大字数（默认 16，完整保留英文词）")
@@ -406,7 +404,6 @@ def main() -> None:
             effective_prompt,
             beam_size=args.beam_size,
             cpu_threads=args.cpu_threads,
-            fast_mode=args.fast,
         )
         engine = "faster-whisper"
     except ImportError:
@@ -447,7 +444,6 @@ def main() -> None:
                 "engine": engine,
                 "model": used_model,
                 "device": used_device,
-                "fast_mode": args.fast,
                 "language": args.language,
                 "trailing_punct": args.trailing_punct,
                 "output_srt": str(output_path),

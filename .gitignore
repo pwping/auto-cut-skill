@@ -26,10 +26,6 @@ out/
 keep_segments.json
 .raw_words.json
 .raw_transcript.srt
-.rough_cut_review.md
-.rough_cut_check.mp3
-.rough_cut_draft.mp3
-.rough_cut_splices.mp3
 storyboard.json
 sfx_actions.json
 sfx_actions_preview.json
