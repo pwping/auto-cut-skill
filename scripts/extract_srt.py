@@ -232,10 +232,8 @@ def transcribe_with_faster_whisper(
         except Exception:
             device = "cpu"
 
-    # 跨硬件自适应：--fast 粗剪模式下，纯 CPU 自动选用更快的 large-v3-turbo，有 CUDA 独显仍直接跑 large-v3
-    resolved_model = model_name
-    if resolved_model == "auto":
-        resolved_model = "large-v3-turbo" if (fast_mode and device == "cpu") else "large-v3"
+    # 跨硬件自适应：默认使用兼顾速度与精度的 medium 模型，支持用户显式指定其他模型
+    resolved_model = "medium" if model_name == "auto" else model_name
 
     effective_beam = 1 if fast_mode else max(1, beam_size)
     effective_threads = resolve_cpu_threads(cpu_threads) if device == "cpu" else 0
@@ -254,10 +252,10 @@ def transcribe_with_faster_whisper(
     try:
         model = WhisperModel(resolved_model, **model_kwargs)
     except Exception as exc:
-        # 若用户环境离线且未缓存 large-v3-turbo，优雅回退至 large-v3
-        if resolved_model != "large-v3":
-            log_progress(f"模型 {resolved_model} 加载失败（{exc}），自动回退至 large-v3...")
-            resolved_model = "large-v3"
+        # 若用户环境离线且指定模型加载失败，优雅回退至 medium
+        if resolved_model != "medium":
+            log_progress(f"模型 {resolved_model} 加载失败（{exc}），自动回退至 medium...")
+            resolved_model = "medium"
             model = WhisperModel(resolved_model, **model_kwargs)
         else:
             raise
@@ -367,8 +365,8 @@ def main() -> None:
     parser.add_argument("--output", default="口播字幕文件.srt", help="输出 SRT 文件路径")
     parser.add_argument(
         "--model",
-        default="auto",
-        help="Whisper 模型名（默认 auto：普通模式用 large-v3；--fast 粗剪模式在纯 CPU 自动用 large-v3-turbo，有独显仍用 large-v3）",
+        default="medium",
+        help="Whisper 模型名（默认 medium，兼顾速度与中文口播识别精度）",
     )
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"], help="推理设备")
     parser.add_argument("--fast", action="store_true", help="粗剪快速定位模式：beam_size=1 且纯 CPU 自动用 large-v3-turbo（提速 4~6 倍）")
@@ -412,7 +410,7 @@ def main() -> None:
         )
         engine = "faster-whisper"
     except ImportError:
-        fallback_model = "large-v3" if args.model == "auto" else args.model
+        fallback_model = "medium" if args.model == "auto" else args.model
         try:
             raw_items = transcribe_with_openai_whisper(
                 input_path, fallback_model, args.device, args.language, effective_prompt
