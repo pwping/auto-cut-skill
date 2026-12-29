@@ -224,14 +224,14 @@ def detect_chunk_issues(
             pref = common_prefix_len(norm_prev, norm_cur)
             shorter = min(len(norm_prev), len(norm_cur))
 
-            if ratio >= 0.60 and shorter >= 3:
+            if ratio >= 0.58 and shorter >= 3:
                 add_issue(
                     prev["id"],
                     f"疑似被 #{cid} 重录替代（相似度 {ratio:.0%}，建议核查是否删除前遍）",
                 )
                 break
-            # 要求前缀重合占比足够或前缀较长，减少正常短排比句的误报
-            if pref >= 4 or (pref >= 3 and len(norm_prev) <= 8 and len(norm_prev) <= len(norm_cur) + 2):
+            # 召回优先：宁可多提示让人工裁决，也不能漏掉说一半重录
+            if pref >= 3 and len(norm_prev) <= len(norm_cur) + 2:
                 add_issue(
                     prev["id"],
                     f"与 #{cid} 前 {pref} 字重合（疑似说一半重录，建议核查是否删除前遍）",
@@ -818,6 +818,21 @@ def cmd_verify_output(args: argparse.Namespace) -> None:
             f"成片存在残留长静音：{sp['start']:.2f}s - {sp['end']:.2f}s（时长 {sp['duration']:.2f}s）"
         )
 
+    # 对成品/草稿重新转写得到的词级 JSON 做残留问题复检（重复重录、结巴、句内重启）
+    transcript_issues: List[Dict[str, Any]] = []
+    if args.words_json:
+        wpath = Path(args.words_json).resolve()
+        if wpath.exists():
+            chunks_v = build_chunks(load_words(wpath), pause_threshold=0.35)
+            found = detect_chunk_issues(chunks_v, long_pause_sec=args.max_silence)
+            cmap = {c["id"]: c for c in chunks_v}
+            for cid in sorted(found.keys()):
+                ch = cmap[cid]
+                transcript_issues.append(
+                    {"chunk_id": cid, "range": f"{ch['start']:.2f}s - {ch['end']:.2f}s", "text": ch["text"], "notes": found[cid]}
+                )
+                warnings.append(f"成片 {ch['start']:.2f}s-{ch['end']:.2f}s 疑似残留问题：{'；'.join(found[cid])}")
+
     extracted_audio: Optional[str] = None
     if args.extract_audio:
         out_audio = Path(args.extract_audio).resolve()
@@ -865,6 +880,7 @@ def cmd_verify_output(args: argparse.Namespace) -> None:
         "ok": len(warnings) == 0,
         "warning_count": len(warnings),
         "long_silences": long_silences,
+        "transcript_issues": transcript_issues,
         "warnings": warnings,
         "extracted_audio": extracted_audio,
         "splice_reel": splice_reel_path,
@@ -902,6 +918,7 @@ def main() -> None:
     p_vout.add_argument("--video", required=True, help="精剪音频或视频路径（支持 .mp3 / .m4a / .mp4）")
     p_vout.add_argument("--silence-db", type=float, default=-35.0, help="静音检测阈值 dB")
     p_vout.add_argument("--max-silence", type=float, default=1.0, help="允许的最大停顿秒数（超过即告警）")
+    p_vout.add_argument("--words-json", default="", help="可选：对草稿/成片重新转写得到的词级 JSON，用于自动复检残留重复与口误")
     p_vout.add_argument("--extract-audio", default="", help="可选：导出轻量 MP3 全片音频路径供复听")
     p_vout.add_argument("--splice-points", default="", help="可选：逗号分隔的拼接点秒数（来自 rough_cut.py 的 splice_points_sec）")
     p_vout.add_argument("--splice-reel", default="", help="可选：输出拼接点串烧短音频路径（仅抽检拼接点前后，20~40 秒即可听完全片切点）")

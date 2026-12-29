@@ -52,12 +52,12 @@ python scripts/check_env.py
 **目标**：剔除长停顿、卡壳、说错重录与重复废句，做到切点自然不吞字、绝不复活已删废词、节奏流畅连贯。
 
 ### 执行步骤
-1. **自适应快速逐字转写（严禁降级为低精度小模型）**：
+1. **高精度逐字转写（质量第一，严禁为提速降精度）**：
    ```bash
-   python scripts/extract_srt.py --input <原始视频路径> --output .raw_transcript.srt --words-json .raw_words.json --fast
+   python scripts/extract_srt.py --input <原始视频路径> --output .raw_transcript.srt --words-json .raw_words.json
    ```
-   - `--fast` 为全环境自适应粗剪模式（绝不针对特定机器写死）：有 NVIDIA 独显时自动用 CUDA `large-v3` + `beam_size=1`；纯 CPU 环境自动吃满本机多核并选用 `large-v3-turbo` + `beam_size=1`（若离线未缓存自动回退 `large-v3`），兼顾精度与 4～6 倍提速。
-   - 纯 CPU 处理超长视频时超时通知设充裕（300～600 秒），**严禁误判卡死或降级为 tiny/base 等低精度小模型**。
+   - **粗剪定位必须用默认的 `large-v3` + `beam_size=5`，严禁加 `--fast` / 换 `large-v3-turbo`**：Whisper 本身会“自动润色”掉结巴、说错重来，小模型/低束宽会吞掉更多口误痕迹，导致后面发现不了重复废句。提速只靠脚本自动多核并行，不靠降精度。
+   - 纯 CPU 转写耗时数分钟属正常计算，超时通知设充裕（300～600 秒），**切勿误判卡死或降级为小模型**。
 2. **结构化审阅稿生成 + 可选口播稿对照（严禁肉眼硬扫数千行 JSON，也无需先通听几分钟原片音频）**：
    ```bash
    python scripts/analyze_rough_cut.py prepare --words-json .raw_words.json --script auto --output .rough_cut_review.md
@@ -69,20 +69,21 @@ python scripts/check_env.py
    python scripts/analyze_rough_cut.py verify-plan --words-json .raw_words.json --segments keep_segments.json
    ```
    - 检查切点是否拦腰截词（吞字风险）及保留文本中是否仍残留重复句/拼接重复；有报错或高危告警须先修正 `keep_segments.json` 再重检通过。
-4. **先纯音频极速自检（2～3 秒出片，切点 100% 定稿后再渲染视频，严禁在调切点阶段反复重渲高清视频！）**：
+4. **先纯音频极速出草稿（2～3 秒），三道质量闸全部通过后才渲染视频**：
    ```bash
    python scripts/rough_cut.py --input <原始视频路径> --segments keep_segments.json --audio-only
    ```
-   - 生成 `.rough_cut_draft.mp3` 并返回 `splice_points_sec`（拼接点时间清单），仅需 2～3 秒。
-   - 运行剪后复检并生成 **20～40 秒拼接点串烧抽检音频**（无需反复通听数分钟全片）：
+   - 生成 `.rough_cut_draft.mp3` 并返回 `splice_points_sec`。草稿只花几秒，所以**质量检查一道都不能省**：
+   - **闸 1｜自动复检（必做）**：对草稿重新转写，再让脚本自动找残留的重复/重录/结巴/长停顿：
      ```bash
-     python scripts/analyze_rough_cut.py verify-output \
-       --video .rough_cut_draft.mp3 \
-       --splice-points "<逗号分隔的 splice_points_sec>" \
-       --splice-reel .rough_cut_splices.mp3
+     python scripts/extract_srt.py --input .rough_cut_draft.mp3 --output .draft.srt --words-json .draft_words.json
+     python scripts/analyze_rough_cut.py verify-output --video .rough_cut_draft.mp3 --words-json .draft_words.json \
+       --splice-points "<逗号分隔的 splice_points_sec>" --splice-reel .rough_cut_splices.mp3
      ```
-   - 先看输出确认全片（含片尾）无残留超长静音；再用 `read_file` 听 `.rough_cut_splices.mp3`（若总时长 ≤ 2 分钟也可直接听 `.rough_cut_draft.mp3`），一次性核验所有拼接点是否顺滑、有无吞字/爆音/漏剪重复。
-   - 若发现任何问题，原地修正 `keep_segments.json` → `verify-plan` → 重新跑 `--audio-only`（2 秒）与串烧复听，直到 100% 确认流畅无瑕疵。
+     `warnings` 里每一条都要逐条处理（真问题就改 `keep_segments.json`，确认是正常表达再放行），并同时通读 `.draft.srt`，对照原稿检查是否还有“说错后换词重说”（如先说错的词紧接着改口）、结尾字被吞等问题。
+   - **闸 2｜完整复听（必做）**：用 `read_file` **从头到尾完整听一遍** `.rough_cut_draft.mp3`（超过 5 分钟分段听完），转写文本看不出的口误、改口、吞字只有听得出来；`.rough_cut_splices.mp3` 仅作为拼接点的补充抽查，**不能替代完整复听**。
+   - **闸 3｜句尾检查**：重点核对每段最后一个字是否完整，特别是全片最后一句。
+   - 任何一闸发现问题：修正 `keep_segments.json` → `verify-plan` → 重新 `--audio-only` → 重走三道闸，直到全部通过。
 5. **音频定稿后一次性渲染高清精剪视频**：
    ```bash
    python scripts/rough_cut.py --input <原始视频路径> --segments keep_segments.json --overwrite

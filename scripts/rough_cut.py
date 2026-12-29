@@ -37,7 +37,7 @@ def probe_media(input_path: Path) -> Dict[str, Any]:
         "-v",
         "error",
         "-show_entries",
-        "format=duration:stream=codec_type,avg_frame_rate,r_frame_rate,start_time",
+        "format=duration,start_time:stream=codec_type,avg_frame_rate,r_frame_rate,start_time",
         "-of",
         "json",
         str(input_path),
@@ -84,6 +84,11 @@ def probe_media(input_path: Path) -> Dict[str, Any]:
 
     audio_start_time = _parse_start(audio_stream)
     video_start_time = _parse_start(video_stream)
+    format_start_time = _parse_start({"start_time": info.get("format", {}).get("start_time", 0.0)})
+    # FFmpeg 默认会把整个文件的起始时间（format start_time）平移到 0；
+    # Whisper 时间戳以音频第 0 个采样为 0，所以真正需要的偏移是 音频起点 - 文件起点，
+    # 若直接用音频起点（两路流都不从 0 开始时）会让全部切点整体后移，造成吞尾字、残留上一句。
+    audio_start_time = max(0.0, audio_start_time - format_start_time) if audio_stream else 0.0
     return {
         "duration": duration,
         "has_video": has_video,
@@ -615,8 +620,10 @@ def normalize_segments(
         orig_e = float(seg.get("_orig_end", e_cur))
 
         # 已吸附到谷底的切点仅加极轻呼吸余量，防止重新跨过谷底吃进待删词
-        eff_pad_s = min(pad_start, 0.02) if seg.get("_start_snapped") else pad_start
-        eff_pad_e = min(pad_end, 0.04) if seg.get("_end_snapped") else pad_end
+        # 吸附后的切点已落在静音谷底，向静音里多留一点呼吸余量不会吃进废词（相邻间隔另有比例钳制），
+        # 严禁缩短句尾留白，否则 Whisper 偏早的词尾时间戳会导致吞掉最后一个字。
+        eff_pad_s = pad_start
+        eff_pad_e = pad_end
 
         # 检查与上一段的原始间隔，防止向左扩 pad 吃进已删废词
         if idx > 0:
