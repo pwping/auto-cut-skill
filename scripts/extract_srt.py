@@ -11,6 +11,7 @@
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -198,13 +199,29 @@ def log_progress(msg: str) -> None:
     print(f"[extract_srt] {msg}", file=sys.stderr, flush=True)
 
 
+def resolve_cpu_threads(requested: int) -> int:
+    """跨机器自适应 CPU 线程数：避免写死 4 线程浪费多核，也避免超线程满载拖慢系统。"""
+    if requested and requested > 0:
+        return requested
+    logical = os.cpu_count() or 4
+    if logical <= 4:
+        return logical
+    if logical <= 8:
+        return max(4, logical - 1)
+    # 12/16+ 逻辑核通常对应 6~8+ 物理核，取约 2/3 并封顶 12 兼顾吞吐与内存带宽
+    return min(12, max(6, (logical * 2) // 3))
+
+
 def transcribe_with_faster_whisper(
     input_path: Path,
     model_name: str,
     device: str,
     language: Optional[str],
     prompt: Optional[str],
-) -> List[Dict[str, Any]]:
+    beam_size: int = 5,
+    cpu_threads: int = 0,
+    fast_mode: bool = False,
+) -> tuple[List[Dict[str, Any]], str, str]:
     from faster_whisper import WhisperModel  # type: ignore
 
     if device == "auto":
@@ -215,9 +232,36 @@ def transcribe_with_faster_whisper(
         except Exception:
             device = "cpu"
 
+    # 跨硬件自适应：--fast 粗剪模式下，纯 CPU 自动选用更快的 large-v3-turbo，有 CUDA 独显仍直接跑 large-v3
+    resolved_model = model_name
+    if resolved_model == "auto":
+        resolved_model = "large-v3-turbo" if (fast_mode and device == "cpu") else "large-v3"
+
+    effective_beam = 1 if fast_mode else max(1, beam_size)
+    effective_threads = resolve_cpu_threads(cpu_threads) if device == "cpu" else 0
     compute_type = "float16" if device == "cuda" else "int8"
-    log_progress(f"正在加载 faster-whisper 旗舰模型 {model_name} (device={device}, compute={compute_type})...")
-    model = WhisperModel(model_name, device=device, compute_type=compute_type)
+
+    log_progress(
+        f"正在加载 faster-whisper 模型 {resolved_model} "
+        f"(device={device}, compute={compute_type}, beam={effective_beam}"
+        + (f", cpu_threads={effective_threads}" if device == "cpu" else "")
+        + ")..."
+    )
+    model_kwargs: Dict[str, Any] = {"device": device, "compute_type": compute_type}
+    if device == "cpu" and effective_threads > 0:
+        model_kwargs["cpu_threads"] = effective_threads
+
+    try:
+        model = WhisperModel(resolved_model, **model_kwargs)
+    except Exception as exc:
+        # 若用户环境离线且未缓存 large-v3-turbo，优雅回退至 large-v3
+        if resolved_model != "large-v3":
+            log_progress(f"模型 {resolved_model} 加载失败（{exc}），自动回退至 large-v3...")
+            resolved_model = "large-v3"
+            model = WhisperModel(resolved_model, **model_kwargs)
+        else:
+            raise
+
     kwargs: Dict[str, Any] = {
         "vad_filter": True,
         "vad_parameters": {
@@ -225,8 +269,8 @@ def transcribe_with_faster_whisper(
             "speech_pad_ms": 80,
         },
         "word_timestamps": True,
-        "beam_size": 5,
-        "best_of": 5,
+        "beam_size": effective_beam,
+        "best_of": effective_beam,
         "temperature": 0.0,
         "condition_on_previous_text": False,
     }
@@ -235,7 +279,7 @@ def transcribe_with_faster_whisper(
     if prompt:
         kwargs["initial_prompt"] = prompt
 
-    log_progress(f"开始转写：{input_path.name}（纯 CPU 处理长视频耗时数分钟属正常现象，请耐心等待）")
+    log_progress(f"开始转写：{input_path.name}（正在离线推理，请耐心等待）")
     segments_iter, _ = model.transcribe(str(input_path), **kwargs)
 
     items: List[Dict[str, Any]] = []
@@ -255,7 +299,7 @@ def transcribe_with_faster_whisper(
         if idx % 10 == 0:
             log_progress(f"已转写 {idx} 段（进度至 {seg.end:.1f}s）...")
     log_progress(f"转写完成，共 {len(items)} 段。")
-    return items
+    return items, resolved_model, device
 
 
 def transcribe_with_openai_whisper(
@@ -321,8 +365,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="使用 Whisper 提取精准词级对齐 SRT 字幕")
     parser.add_argument("--input", required=True, help="输入音视频路径")
     parser.add_argument("--output", default="口播字幕文件.srt", help="输出 SRT 文件路径")
-    parser.add_argument("--model", default="large-v3", help="Whisper 模型名（默认最高精度旗舰 large-v3）")
+    parser.add_argument(
+        "--model",
+        default="auto",
+        help="Whisper 模型名（默认 auto：普通模式用 large-v3；--fast 粗剪模式在纯 CPU 自动用 large-v3-turbo，有独显仍用 large-v3）",
+    )
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"], help="推理设备")
+    parser.add_argument("--fast", action="store_true", help="粗剪快速定位模式：beam_size=1 且纯 CPU 自动用 large-v3-turbo（提速 4~6 倍）")
+    parser.add_argument("--beam-size", type=int, default=5, help="解码 beam_size（默认 5；--fast 模式下自动设为 1）")
+    parser.add_argument("--cpu-threads", type=int, default=0, help="CPU 推理线程数（默认 0 自动按本机核心数自适应）")
     parser.add_argument("--language", default="zh", help="识别语言（默认 zh；传 auto 自动检测）")
     parser.add_argument("--max-chars", type=int, default=16, help="单行最大字数（默认 16，完整保留英文词）")
     parser.add_argument(
@@ -346,17 +397,28 @@ def main() -> None:
         effective_prompt = DEFAULT_ZH_PROMPT
 
     engine = ""
+    used_model = args.model
+    used_device = args.device
     try:
-        raw_items = transcribe_with_faster_whisper(
-            input_path, args.model, args.device, args.language, effective_prompt
+        raw_items, used_model, used_device = transcribe_with_faster_whisper(
+            input_path,
+            args.model,
+            args.device,
+            args.language,
+            effective_prompt,
+            beam_size=args.beam_size,
+            cpu_threads=args.cpu_threads,
+            fast_mode=args.fast,
         )
         engine = "faster-whisper"
     except ImportError:
+        fallback_model = "large-v3" if args.model == "auto" else args.model
         try:
             raw_items = transcribe_with_openai_whisper(
-                input_path, args.model, args.device, args.language, effective_prompt
+                input_path, fallback_model, args.device, args.language, effective_prompt
             )
             engine = "openai-whisper"
+            used_model = fallback_model
         except ImportError as exc:
             raise RuntimeError(
                 "未检测到 faster-whisper 或 openai-whisper，请先征得用户同意后安装依赖。"
@@ -385,7 +447,9 @@ def main() -> None:
         json.dumps(
             {
                 "engine": engine,
-                "model": args.model,
+                "model": used_model,
+                "device": used_device,
+                "fast_mode": args.fast,
                 "language": args.language,
                 "trailing_punct": args.trailing_punct,
                 "output_srt": str(output_path),

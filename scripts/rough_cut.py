@@ -31,13 +31,13 @@ ALIMITER_LIMIT_LINEAR = 0.841
 
 
 def probe_media(input_path: Path) -> Dict[str, Any]:
-    """返回媒体基础信息：总时长、是否含视频流、源视频平均帧率。"""
+    """返回媒体基础信息：总时长、是否含视频流、源视频平均帧率、音视频起始时间偏移（用于消除手机 VFR 偏移）。"""
     cmd = [
         "ffprobe",
         "-v",
         "error",
         "-show_entries",
-        "format=duration:stream=codec_type,avg_frame_rate,r_frame_rate",
+        "format=duration:stream=codec_type,avg_frame_rate,r_frame_rate,start_time",
         "-of",
         "json",
         str(input_path),
@@ -53,7 +53,9 @@ def probe_media(input_path: Path) -> Dict[str, Any]:
     )
     info = json.loads(proc.stdout)
     duration = float(info["format"]["duration"])
-    video_stream = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
+    streams = info.get("streams", [])
+    video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
+    audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
     has_video = video_stream is not None
     fps: Optional[float] = None
     if video_stream:
@@ -70,7 +72,71 @@ def probe_media(input_path: Path) -> Dict[str, Any]:
                             break
                 except ValueError:
                     pass
-    return {"duration": duration, "has_video": has_video, "fps": fps}
+
+    def _parse_start(st: Optional[Dict[str, Any]]) -> float:
+        if not st:
+            return 0.0
+        try:
+            v = float(st.get("start_time", 0.0) or 0.0)
+            return v if math.isfinite(v) and v >= 0.0 else 0.0
+        except (TypeError, ValueError):
+            return 0.0
+
+    audio_start_time = _parse_start(audio_stream)
+    video_start_time = _parse_start(video_stream)
+    return {
+        "duration": duration,
+        "has_video": has_video,
+        "fps": fps,
+        "audio_start_time": round(audio_start_time, 4),
+        "video_start_time": round(video_start_time, 4),
+    }
+
+
+def detect_best_video_codec(requested: str) -> str:
+    """
+    跨平台硬件编码器自动探测（绝不写死某台机器）：
+    - 非 auto 时原样返回用户指定编码器；
+    - auto 时按当前系统优先级逐个用 0.1s 极简测试帧实测可用硬编，全不可用时优雅回退 libx264。
+    """
+    if requested and requested.lower() != "auto":
+        return requested
+
+    if sys.platform == "darwin":
+        candidates = ["h264_videotoolbox"]
+    elif sys.platform == "win32":
+        candidates = ["h264_nvenc", "h264_qsv", "h264_amf", "h264_mf"]
+    else:
+        candidates = ["h264_nvenc", "h264_qsv", "h264_vaapi"]
+
+    for enc in candidates:
+        try:
+            proc = subprocess.run(
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=black:s=640x360:r=30:d=0.1",
+                    "-c:v",
+                    enc,
+                    "-f",
+                    "null",
+                    "-",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=6,
+            )
+            if proc.returncode == 0:
+                return enc
+        except Exception:
+            continue
+    return "libx264"
 
 
 def supports_fps_mode() -> bool:
@@ -557,23 +623,32 @@ def build_filter_complex(
     has_video: bool,
     fade: float,
     audio_filters: List[str],
+    audio_start_offset: float = 0.0,
 ) -> str:
+    """
+    构建剪辑 filter_complex：
+    Whisper 与 PCM 包络均以音频流第 0 采样点为 0.000s，而手机 VFR 原片可能存在非零 audio start_time；
+    统一将切点平移至容器时间轴 (audio_start_offset + start/end)，消除音视频与转写时间戳偏移。
+    """
     lines: List[str] = []
     concat_inputs: List[str] = []
+    offset = max(0.0, float(audio_start_offset or 0.0))
 
     for idx, (start, end) in enumerate(segments):
-        dur = max(0.05, end - start)
+        s_abs = start + offset
+        e_abs = end + offset
+        dur = max(0.05, e_abs - s_abs)
         safe_fade = min(fade, dur / 4.0)
         fade_out_start = max(0.0, dur - safe_fade)
 
         if has_video:
             lines.append(
-                f"[0:v]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS[v{idx}];"
+                f"[0:v]trim=start={s_abs:.3f}:end={e_abs:.3f},setpts=PTS-STARTPTS[v{idx}];"
             )
             concat_inputs.append(f"[v{idx}]")
 
         lines.append(
-            f"[0:a]atrim=start={start:.3f}:end={end:.3f},asetpts=PTS-STARTPTS,"
+            f"[0:a]atrim=start={s_abs:.3f}:end={e_abs:.3f},asetpts=PTS-STARTPTS,"
             f"afade=t=in:st=0:d={safe_fade:.3f},"
             f"afade=t=out:st={fade_out_start:.3f}:d={safe_fade:.3f}[a{idx}];"
         )
@@ -593,22 +668,31 @@ def build_filter_complex(
 
 
 def build_video_encode_args(
-    args: argparse.Namespace,
+    video_codec: str,
+    preset: str,
+    crf: int,
     use_fps_mode: bool,
     target_fps: Optional[float],
 ) -> List[str]:
-    enc: List[str] = [
-        "-c:v",
-        args.video_codec,
-        "-pix_fmt",
-        "yuv420p",
-    ]
-    if args.video_codec in ("libx264", "libx265"):
-        enc += ["-preset", args.preset, "-crf", str(args.crf)]
-    elif args.preset:
-        enc += ["-preset", args.preset]
+    enc: List[str] = ["-c:v", video_codec]
+    if video_codec != "h264_vaapi":
+        enc += ["-pix_fmt", "yuv420p"]
 
-    # 强制 CFR 消除手机 VFR 录屏拼接后的音画漂移
+    if video_codec in ("libx264", "libx265"):
+        enc += ["-preset", preset, "-crf", str(crf)]
+    elif video_codec == "h264_nvenc":
+        enc += ["-preset", "p4", "-rc", "vbr", "-cq", str(max(16, crf + 1)), "-b:v", "0"]
+    elif video_codec == "h264_qsv":
+        enc += ["-preset", "fast", "-global_quality", str(max(18, crf + 2))]
+    elif video_codec == "h264_amf":
+        enc += ["-quality", "balanced", "-rc", "cqp", "-qp_i", str(crf + 1), "-qp_p", str(crf + 2)]
+    elif video_codec == "h264_videotoolbox":
+        enc += ["-q:v", "65"]
+    elif video_codec == "h264_mf":
+        enc += ["-rate_control", "quality", "-quality", "80"]
+    elif preset:
+        enc += ["-preset", preset]
+
     if use_fps_mode:
         enc += ["-fps_mode", "cfr"]
     else:
@@ -627,15 +711,19 @@ def render_single_pass(
     fade: float,
     audio_filters: List[str],
     args: argparse.Namespace,
+    video_codec: str,
     use_fps_mode: bool,
     target_fps: Optional[float],
+    audio_start_offset: float = 0.0,
     lossless_audio: bool = False,
-) -> None:
+) -> str:
+    """渲染单遍剪辑；若自动选中的硬件编码器在实际编码时遇驱动/规格不兼容，自动回退 libx264 兜底。"""
     filter_graph = build_filter_complex(
         segments=segments,
         has_video=has_video,
         fade=fade,
         audio_filters=audio_filters,
+        audio_start_offset=audio_start_offset,
     )
     compact_graph = filter_graph.replace("\n", "")
     filter_script_path: Optional[str] = None
@@ -644,7 +732,7 @@ def render_single_pass(
             tf.write(filter_graph)
             filter_script_path = tf.name
 
-    try:
+    def _run_with_codec(codec_name: str) -> None:
         cmd = ["ffmpeg", "-y", "-hide_banner", "-i", str(input_path)]
         if filter_script_path:
             cmd += ["-filter_complex_script", filter_script_path]
@@ -652,14 +740,31 @@ def render_single_pass(
             cmd += ["-filter_complex", compact_graph]
         if has_video:
             cmd += ["-map", "[vcat]", "-map", "[aout]"]
-            cmd += build_video_encode_args(args, use_fps_mode, target_fps)
+            cmd += build_video_encode_args(codec_name, args.preset, args.crf, use_fps_mode, target_fps)
         else:
             cmd += ["-map", "[aout]"]
         if lossless_audio:
             cmd += ["-ar", "48000", "-c:a", "pcm_s16le", str(output_path)]
+        elif output_path.suffix.lower() == ".mp3":
+            cmd += ["-ar", "48000", "-c:a", "libmp3lame", "-b:a", args.audio_bitrate, str(output_path)]
         else:
             cmd += ["-ar", "48000", "-c:a", "aac", "-b:a", args.audio_bitrate, str(output_path)]
         subprocess.run(cmd, check=True)
+
+    try:
+        try:
+            _run_with_codec(video_codec)
+            return video_codec
+        except subprocess.CalledProcessError:
+            if has_video and video_codec != "libx264":
+                print(
+                    f"[rough_cut] 硬件编码器 {video_codec} 编码失败，自动回退至 libx264 软编兜底...",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                _run_with_codec("libx264")
+                return "libx264"
+            raise
     finally:
         if filter_script_path and os.path.exists(filter_script_path):
             os.remove(filter_script_path)
@@ -673,31 +778,36 @@ def render_batched(
     fade: float,
     audio_filters: List[str],
     args: argparse.Namespace,
+    video_codec: str,
     use_fps_mode: bool,
     target_fps: Optional[float],
+    audio_start_offset: float = 0.0,
     batch_size: int = 25,
-) -> None:
+) -> str:
     """
     分段较多时分批剪辑再拼接，中间文件使用无损 PCM 音频（.mkv / .wav）封装，
-    仅在最终合并一步统一施加音频滤镜并编码一次 AAC，杜绝二次有损压缩与 AAC priming delay 咔哒声。
+    仅在最终合并一步统一施加音频滤镜并编码一次 AAC/MP3，杜绝二次有损压缩与 AAC priming delay 咔哒声。
     """
     tmp_dir = Path(tempfile.mkdtemp(prefix="autocut_batch_"))
+    active_codec = video_codec
     try:
         part_files: List[Path] = []
         ext = ".mkv" if has_video else ".wav"
         for b_idx in range(0, len(segments), batch_size):
             chunk = segments[b_idx : b_idx + batch_size]
             part_path = tmp_dir / f"part_{b_idx // batch_size:03d}{ext}"
-            render_single_pass(
+            active_codec = render_single_pass(
                 input_path=input_path,
                 output_path=part_path,
                 segments=chunk,
                 has_video=has_video,
                 fade=fade,
-                audio_filters=[],  # 音频后处理留到最终合并一步统一施加
+                audio_filters=[],
                 args=args,
+                video_codec=active_codec,
                 use_fps_mode=use_fps_mode,
                 target_fps=target_fps,
+                audio_start_offset=audio_start_offset,
                 lossless_audio=True,
             )
             part_files.append(part_path)
@@ -711,8 +821,12 @@ def render_batched(
             cmd += ["-c:v", "copy", "-movflags", "+faststart"]
         if audio_filters:
             cmd += ["-af", ",".join(audio_filters)]
-        cmd += ["-ar", "48000", "-c:a", "aac", "-b:a", args.audio_bitrate, str(output_path)]
+        if output_path.suffix.lower() == ".mp3":
+            cmd += ["-ar", "48000", "-c:a", "libmp3lame", "-b:a", args.audio_bitrate, str(output_path)]
+        else:
+            cmd += ["-ar", "48000", "-c:a", "aac", "-b:a", args.audio_bitrate, str(output_path)]
         subprocess.run(cmd, check=True)
+        return active_codec
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
@@ -770,8 +884,17 @@ def main() -> None:
         default=-35.0,
         help="静音段检测阈值 dB（默认 -35.0）",
     )
-    parser.add_argument("--video-codec", default="libx264", help="视频编码器（默认 libx264，可传 h264_nvenc 等）")
-    parser.add_argument("--preset", default="medium", help="视频编码预设（默认 medium）")
+    parser.add_argument(
+        "--audio-only",
+        action="store_true",
+        help="极速纯音频自检模式：跳过视频编码，2~3 秒出纯音频草稿（默认 .rough_cut_draft.mp3），切点定稿后再去掉本参数一次性出视频",
+    )
+    parser.add_argument(
+        "--video-codec",
+        default="auto",
+        help="视频编码器（默认 auto 自动探测本机可用硬编 nvenc/qsv/amf/videotoolbox，无硬编回退 libx264）",
+    )
+    parser.add_argument("--preset", default="faster", help="软编视频预设（默认 faster，兼顾画质与速度）")
     parser.add_argument("--crf", type=int, default=18, help="画质 CRF 值（默认 18，仅 x264/x265 生效）")
     parser.add_argument("--audio-bitrate", default="192k", help="音频码率（默认 192k）")
     parser.add_argument("--fps", type=float, default=None, help="可选：锁定输出帧率（默认沿用原片帧率并转 CFR 防漂移）")
@@ -797,8 +920,9 @@ def main() -> None:
     raw_segments = json.loads(segments_path.read_text(encoding="utf-8"))
     media_info = probe_media(input_path)
     total_duration = float(media_info["duration"])
-    has_video = bool(media_info["has_video"])
+    has_video = bool(media_info["has_video"]) and (not args.audio_only)
     target_fps = args.fps if args.fps is not None else media_info["fps"]
+    audio_start_offset = float(media_info.get("audio_start_time", 0.0) or 0.0)
 
     snapped_boundaries = 0
     snap_applied = False
@@ -848,19 +972,22 @@ def main() -> None:
             if max_db is None or (max_db + applied_gain_db) > -1.5:
                 audio_filters.append(f"alimiter=limit={ALIMITER_LIMIT_LINEAR}:attack=5:release=50")
 
-    ext = ".mp4" if has_video else ".m4a"
+    ext = ".mp4" if has_video else (".mp3" if args.audio_only else ".m4a")
     if args.output:
         output_path = Path(args.output).resolve()
         output_path.parent.mkdir(parents=True, exist_ok=True)
+    elif args.audio_only:
+        output_path = output_dir / ".rough_cut_draft.mp3"
     elif args.overwrite:
         output_path = output_dir / f"{args.base_name}{ext}"
     else:
         output_path = next_version_path(output_dir, base_name=args.base_name, ext=ext)
 
     use_fps_mode = supports_fps_mode()
+    selected_codec = detect_best_video_codec(args.video_codec) if has_video else "none"
     used_batched = len(segments) > args.batch_threshold
     if used_batched:
-        render_batched(
+        used_codec = render_batched(
             input_path=input_path,
             output_path=output_path,
             segments=segments,
@@ -868,11 +995,13 @@ def main() -> None:
             fade=args.fade,
             audio_filters=audio_filters,
             args=args,
+            video_codec=selected_codec,
             use_fps_mode=use_fps_mode,
             target_fps=target_fps,
+            audio_start_offset=audio_start_offset,
         )
     else:
-        render_single_pass(
+        used_codec = render_single_pass(
             input_path=input_path,
             output_path=output_path,
             segments=segments,
@@ -880,8 +1009,10 @@ def main() -> None:
             fade=args.fade,
             audio_filters=audio_filters,
             args=args,
+            video_codec=selected_codec,
             use_fps_mode=use_fps_mode,
             target_fps=target_fps,
+            audio_start_offset=audio_start_offset,
         )
 
     # 计算剪辑后成片中每个拼接点的时间位置（秒），方便剪后按点抽听复检
@@ -895,10 +1026,13 @@ def main() -> None:
     kept_duration = sum(e - s for s, e in segments)
     summary: Dict[str, Any] = {
         "output_file": str(output_path),
+        "audio_only": bool(args.audio_only),
+        "video_codec_used": used_codec,
         "segments_count": len(segments),
         "batched_concat": used_batched,
         "source_fps": media_info["fps"],
         "output_fps": target_fps,
+        "audio_start_offset_sec": audio_start_offset,
         "original_duration_sec": round(total_duration, 2),
         "kept_duration_sec": round(kept_duration, 2),
         "removed_duration_sec": round(max(0.0, total_duration - kept_duration), 2),

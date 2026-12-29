@@ -661,10 +661,99 @@ def detect_long_silences(media_path: Path, noise_db: float = -35.0, min_dur: flo
     return spans
 
 
+def build_splice_reel(
+    media_path: Path,
+    splice_points: List[float],
+    duration_sec: Optional[float],
+    out_reel: Path,
+    half_window: float = 1.5,
+) -> List[Dict[str, Any]]:
+    """
+    将每个剪辑拼接点前后各 half_window 秒抽出来，用轻柔短提示音分隔拼成一条短音频，
+    让 AI 听 20~40 秒即可一次性核验全部拼接点是否吞字/爆音/重复，无需反复通听数分钟全片。
+    """
+    pts = sorted(p for p in splice_points if p > 0.0 and (duration_sec is None or p < duration_sec))
+    if not pts:
+        return []
+
+    # 合并重叠或极近的抽检窗口，避免重复听同一句
+    windows: List[Tuple[float, float, List[float]]] = []
+    for p in pts:
+        s = max(0.0, p - half_window)
+        e = min(duration_sec, p + half_window) if duration_sec else (p + half_window)
+        if e - s < 0.2:
+            continue
+        if windows and s <= windows[-1][1] + 0.35:
+            prev_s, prev_e, prev_pts = windows[-1]
+            windows[-1] = (prev_s, max(prev_e, e), prev_pts + [p])
+        else:
+            windows.append((s, e, [p]))
+
+    if not windows:
+        return []
+
+    out_reel.parent.mkdir(parents=True, exist_ok=True)
+    # 构建单遍 FFmpeg 滤镜：提取各窗口并在段间插入 0.08s 轻提示音 + 0.22s 静音
+    filter_parts: List[str] = []
+    concat_tags: List[str] = []
+    reel_map: List[Dict[str, Any]] = []
+    cursor = 0.0
+
+    for idx, (ws, we, covered_pts) in enumerate(windows):
+        filter_parts.append(
+            f"[0:a]atrim=start={ws:.3f}:end={we:.3f},asetpts=PTS-STARTPTS,"
+            f"aformat=sample_rates=16000:channel_layouts=mono[w{idx}]"
+        )
+        concat_tags.append(f"[w{idx}]")
+        dur = we - ws
+        reel_map.append(
+            {
+                "clip_index": idx + 1,
+                "reel_range_sec": [round(cursor, 2), round(cursor + dur, 2)],
+                "source_range_sec": [round(ws, 2), round(we, 2)],
+                "splice_points_sec": [round(x, 2) for x in covered_pts],
+            }
+        )
+        cursor += dur
+        if idx < len(windows) - 1:
+            filter_parts.append(
+                f"sine=frequency=720:sample_rate=16000:duration=0.08,volume=-18dB,"
+                f"apad=whole_dur=0.30[sep{idx}]"
+            )
+            concat_tags.append(f"[sep{idx}]")
+            cursor += 0.30
+
+    fc = ";".join(filter_parts) + f";{''.join(concat_tags)}concat=n={len(concat_tags)}:v=0:a=1[out]"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            str(media_path),
+            "-filter_complex",
+            fc,
+            "-map",
+            "[out]",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "-b:a",
+            "32k",
+            str(out_reel),
+        ],
+        check=True,
+    )
+    return reel_map
+
+
 def cmd_verify_output(args: argparse.Namespace) -> None:
     video_path = Path(args.video).resolve()
     if not video_path.exists():
-        raise FileNotFoundError(f"找不到成片视频：{video_path}")
+        raise FileNotFoundError(f"找不到待复检媒体文件：{video_path}")
 
     duration_sec = probe_duration(video_path)
     warnings: List[str] = []
@@ -702,6 +791,21 @@ def cmd_verify_output(args: argparse.Namespace) -> None:
         )
         extracted_audio = str(out_audio)
 
+    splice_reel_path: Optional[str] = None
+    reel_map: List[Dict[str, Any]] = []
+    if args.splice_reel and args.splice_points:
+        raw_pts = [float(x.strip()) for x in str(args.splice_points).split(",") if x.strip()]
+        out_reel = Path(args.splice_reel).resolve()
+        reel_map = build_splice_reel(
+            media_path=video_path,
+            splice_points=raw_pts,
+            duration_sec=duration_sec,
+            out_reel=out_reel,
+            half_window=args.splice_window,
+        )
+        if reel_map and out_reel.exists():
+            splice_reel_path = str(out_reel)
+
     result = {
         "video": str(video_path),
         "duration_sec": round(duration_sec, 2) if duration_sec is not None else None,
@@ -710,6 +814,8 @@ def cmd_verify_output(args: argparse.Namespace) -> None:
         "long_silences": long_silences,
         "warnings": warnings,
         "extracted_audio": extracted_audio,
+        "splice_reel": splice_reel_path,
+        "splice_reel_map": reel_map,
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
@@ -739,11 +845,14 @@ def main() -> None:
     p_vplan.add_argument("--segments", required=True, help="keep_segments.json 路径")
     p_vplan.set_defaults(func=cmd_verify_plan)
 
-    p_vout = sub.add_parser("verify-output", help="剪后复检精剪成片是否存在残留长静音并按需导出检查音频")
-    p_vout.add_argument("--video", required=True, help="精剪成片视频路径")
+    p_vout = sub.add_parser("verify-output", help="剪后复检精剪音频/视频是否存在残留长静音并按需导出检查音频或拼接点串烧")
+    p_vout.add_argument("--video", required=True, help="精剪音频或视频路径（支持 .mp3 / .m4a / .mp4）")
     p_vout.add_argument("--silence-db", type=float, default=-35.0, help="静音检测阈值 dB")
     p_vout.add_argument("--max-silence", type=float, default=1.0, help="允许的最大停顿秒数（超过即告警）")
-    p_vout.add_argument("--extract-audio", default="", help="可选：导出轻量 MP3 音频路径供抽听核验")
+    p_vout.add_argument("--extract-audio", default="", help="可选：导出轻量 MP3 全片音频路径供复听")
+    p_vout.add_argument("--splice-points", default="", help="可选：逗号分隔的拼接点秒数（来自 rough_cut.py 的 splice_points_sec）")
+    p_vout.add_argument("--splice-reel", default="", help="可选：输出拼接点串烧短音频路径（仅抽检拼接点前后，20~40 秒即可听完全片切点）")
+    p_vout.add_argument("--splice-window", type=float, default=1.5, help="每个拼接点前后各截取秒数（默认 1.5s）")
     p_vout.set_defaults(func=cmd_verify_output)
 
     args = parser.parse_args()

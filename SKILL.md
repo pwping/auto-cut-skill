@@ -52,35 +52,45 @@ python scripts/check_env.py
 **目标**：剔除长停顿、卡壳、说错重录与重复废句，做到切点自然不吞字、绝不复活已删废词、节奏流畅连贯。
 
 ### 执行步骤
-1. **逐字转写**：
+1. **自适应快速逐字转写（严禁降级为低精度小模型）**：
    ```bash
-   python scripts/extract_srt.py --input <原始视频路径> --output .raw_transcript.srt --words-json .raw_words.json
+   python scripts/extract_srt.py --input <原始视频路径> --output .raw_transcript.srt --words-json .raw_words.json --fast
    ```
-   - 有 NVIDIA 显卡时默认使用 `large-v3`；**纯 CPU 且原片超过 5 分钟时**，第 1 步粗剪定位可传 `--model large-v3-turbo` 兼顾速度与精度（第 2 步出正式字幕仍用 `large-v3`）。
-   - 纯 CPU 转写耗时数分钟属正常计算，超时通知设充裕（300～600 秒），**切勿误判卡死或降级为 tiny/base 等低精度小模型**。
-2. **结构化审阅稿生成 + 可选口播稿对照（严禁肉眼硬扫数千行 JSON）**：
+   - `--fast` 为全环境自适应粗剪模式（绝不针对特定机器写死）：有 NVIDIA 独显时自动用 CUDA `large-v3` + `beam_size=1`；纯 CPU 环境自动吃满本机多核并选用 `large-v3-turbo` + `beam_size=1`（若离线未缓存自动回退 `large-v3`），兼顾精度与 4～6 倍提速。
+   - 纯 CPU 处理超长视频时超时通知设充裕（300～600 秒），**严禁误判卡死或降级为 tiny/base 等低精度小模型**。
+2. **结构化审阅稿生成 + 可选口播稿对照（严禁肉眼硬扫数千行 JSON，也无需先通听几分钟原片音频）**：
    ```bash
    python scripts/analyze_rough_cut.py prepare --words-json .raw_words.json --script auto --output .rough_cut_review.md
    ```
-   - `--script auto` 自动检测当前目录参考口播稿（有则逐句对齐标出重录/偏离，无则静默跳过，不强求；用户指定稿件路径时传 `--script <路径>`）。
+   - `--script auto` 自动检测当前目录参考口播稿（有则逐句对齐标出重录/偏离，无则静默跳过；用户指定路径时传 `--script <路径>`）。
    - 通读 `.rough_cut_review.md`：优先核查「疑似问题重点核查清单」，再通读全文语块防漏网。多遍重录默认保留最后完整流畅版；句内重启/结巴按展开的词级毫秒边界精准切除，生成 `keep_segments.json`（`[{"start": 1.25, "end": 8.60, "reason": "正常口播"}, ...]`）。
 3. **剪前方案预检（硬卡点）**：
    ```bash
    python scripts/analyze_rough_cut.py verify-plan --words-json .raw_words.json --segments keep_segments.json
    ```
    - 检查切点是否拦腰截词（吞字风险）及保留文本中是否仍残留重复句/拼接重复；有报错或高危告警须先修正 `keep_segments.json` 再重检通过。
-4. **执行精剪**：
+4. **先纯音频极速自检（2～3 秒出片，切点 100% 定稿后再渲染视频，严禁在调切点阶段反复重渲高清视频！）**：
+   ```bash
+   python scripts/rough_cut.py --input <原始视频路径> --segments keep_segments.json --audio-only
+   ```
+   - 生成 `.rough_cut_draft.mp3` 并返回 `splice_points_sec`（拼接点时间清单），仅需 2～3 秒。
+   - 运行剪后复检并生成 **20～40 秒拼接点串烧抽检音频**（无需反复通听数分钟全片）：
+     ```bash
+     python scripts/analyze_rough_cut.py verify-output \
+       --video .rough_cut_draft.mp3 \
+       --splice-points "<逗号分隔的 splice_points_sec>" \
+       --splice-reel .rough_cut_splices.mp3
+     ```
+   - 先看输出确认全片（含片尾）无残留超长静音；再用 `read_file` 听 `.rough_cut_splices.mp3`（若总时长 ≤ 2 分钟也可直接听 `.rough_cut_draft.mp3`），一次性核验所有拼接点是否顺滑、有无吞字/爆音/漏剪重复。
+   - 若发现任何问题，原地修正 `keep_segments.json` → `verify-plan` → 重新跑 `--audio-only`（2 秒）与串烧复听，直到 100% 确认流畅无瑕疵。
+5. **音频定稿后一次性渲染高清精剪视频**：
    ```bash
    python scripts/rough_cut.py --input <原始视频路径> --segments keep_segments.json --overwrite
    ```
-   - **版本保护规则**：**尚未交付给用户的内部自检返工阶段，使用 `--overwrite` 原地覆盖草稿 `精剪口播-video.mp4`**，避免目录堆满无效草稿；**交付给用户后若用户提出修改，必须去掉 `--overwrite`**，由脚本自动递增为 `精剪口播-video-1.mp4`、`-2.mp4`……绝不覆盖用户看过的历史版本。
-   - 脚本内置：**波形能量谷底吸附**（保住首尾字不硬切，且严格保护相邻切除间隔绝不合并复活短废词）、**非对称呼吸留白**（句首 50ms / 句尾 120ms）、**20ms 防爆音淡入淡出**、**CFR 防音画漂移与无损音频分批拼接**、**去静音实测响度按需纯线性提亮**（原声 `>= -19 LUFS` 原汁原味不放大，偏小才线性提亮至 `-17 LUFS` + 透明限幅，严禁强压缩 `loudnorm`/`deesser` 导致刺耳）、**按需自适应温和清噪**（干净底噪 `< -48 dB` 不强加降噪）。
-5. **剪后复检闭环（严禁未经检验直接交付）**：
-   ```bash
-   python scripts/analyze_rough_cut.py verify-output --video 精剪口播-video.mp4 --extract-audio .rough_cut_check.mp3
-   ```
-   - 先看输出确认全片（含片尾）无残留超长静音；再用 `read_file` 复听 `.rough_cut_check.mp3`（**5 分钟以内通听全片；超过 5 分钟优先结合 `rough_cut.py` 输出的 `splice_points_sec` 重点抽听关键拼接点和大段删改处**），核查无漏剪重复/口误、无硬切吞字。
-   - 发现问题立即修正 `keep_segments.json` → `verify-plan` → `rough_cut.py --overwrite` → 再次复检，过关后删除临时检查音频 `.rough_cut_check.mp3`。
+   - **跨硬件自动加速 + 兜底**：默认 `--video-codec auto` 自动探测当前系统可用硬件编码器（Windows `nvenc/qsv/amf/mf`、macOS `videotoolbox`、Linux `nvenc/qsv/vaapi`），不可用或遇规格不兼容时自动无缝回退 `libx264 -preset faster`，绝不写死、绝不报错中断。
+   - **内置质量保护**：自动对齐手机 VFR 原片音视频 `start_time` 偏移防首版全片错位；波形谷底吸附（严格保护相邻切除间隔绝不复活短废词）+ 非对称呼吸留白（50ms/120ms）+ 20ms 防爆音淡入淡出 + CFR 与无损 PCM 分批拼接 + 去静音实测响度按需纯线性提亮（`>= -19 LUFS` 原汁原味不放大，偏小才提亮至 `-17 LUFS`）+ 按需温和清噪。
+   - **版本保护规则**：尚未交付给用户前的草稿渲染用 `--overwrite`；**交付给用户后若用户提出修改，必须去掉 `--overwrite`**，由脚本自动递增生成 `精剪口播-video-1.mp4`、`-2.mp4`……绝不覆盖历史版本。
+   - 渲染完成后清理临时音频 `.rough_cut_draft.mp3`、`.rough_cut_splices.mp3`。
 6. **交付试看并暂停等待定稿**：
    - 如实说明本次自检轮次与清理情况，请用户试看 `精剪口播-video.mp4`：有想微调的地方直接说明（会另存新版本对比），满意回复“确认”即进入第 2 步。
 
