@@ -899,6 +899,11 @@ def main() -> None:
         action="store_true",
         help="覆盖 base-name 对应的未交付草稿文件而非递增版本号（仅限第 1 步交付前内部自检返工使用）",
     )
+    parser.add_argument(
+        "--audio-only",
+        action="store_true",
+        help="仅导出纯音频草稿（默认 .rough_cut_draft.mp3），用于渲染高清视频前秒速复听自检",
+    )
     parser.add_argument("--pad-start", type=float, default=0.05, help="句首留白秒数（默认 0.05s，避开开口前吸气）")
     parser.add_argument("--pad-end", type=float, default=0.12, help="句尾留白秒数（默认 0.12s，保留尾音自然衰减）")
     parser.add_argument("--padding", type=float, default=None, help="可选：对称留白秒数（设置后覆盖 pad-start 与 pad-end）")
@@ -966,7 +971,7 @@ def main() -> None:
     raw_segments = json.loads(segments_path.read_text(encoding="utf-8"))
     media_info = probe_media(input_path)
     total_duration = float(media_info["duration"])
-    has_video = bool(media_info["has_video"])
+    has_video = False if args.audio_only else bool(media_info["has_video"])
     target_fps = args.fps if args.fps is not None else media_info["fps"]
     audio_start_offset = float(media_info.get("audio_start_time", 0.0) or 0.0)
 
@@ -1022,6 +1027,8 @@ def main() -> None:
     if args.output:
         output_path = Path(args.output).resolve()
         output_path.parent.mkdir(parents=True, exist_ok=True)
+    elif args.audio_only:
+        output_path = output_dir / ".rough_cut_draft.mp3"
     elif args.overwrite:
         output_path = output_dir / f"{args.base_name}{ext}"
     else:
