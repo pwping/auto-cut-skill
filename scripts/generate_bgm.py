@@ -526,9 +526,10 @@ def write_wav(path: Path, buf_l: List[float], buf_r: List[float]) -> None:
 
 def master_with_ffmpeg(raw_wav: Path, out_path: Path, vocal_pocket: bool = True) -> None:
     """
-    通过 FFmpeg 做轻母带润色：
-    - 削去极低次声 (<35Hz) 与刺耳高频 (>11kHz)，保留温暖利落卡点质感；
+    通过 FFmpeg 做母带润色与响度对齐：
+    - 削去极低次声 (<35Hz) 与刺耳高频 (>11.5kHz)，保留温暖利落卡点质感；
     - 可选在口播人声核心中频 (1.2kHz~3.5kHz) 微挖 -2.5dB，铺在人声底下极其顺耳；
+    - 轻压缩收敛鼓点尖峰 + loudnorm 统一响度至 -15.5 LUFS（与内置商业 BGM 音量一致）；
     - 自动按扩展名封装为高质量 MP3 (192k) 或 48kHz WAV。
     """
     af_parts = [
@@ -538,6 +539,8 @@ def master_with_ffmpeg(raw_wav: Path, out_path: Path, vocal_pocket: bool = True)
     if vocal_pocket:
         af_parts.append("equalizer=f=2200:t=q:w=1.2:g=-2.5")
     af_parts.append("aecho=0.8:0.75:32:0.14")
+    af_parts.append("acompressor=threshold=-16dB:ratio=3:attack=8:release=120:makeup=4dB")
+    af_parts.append("loudnorm=I=-15.5:TP=-1.5:LRA=9")
     af_parts.append("alimiter=limit=0.871:attack=5:release=60")
     af = ",".join(af_parts)
 

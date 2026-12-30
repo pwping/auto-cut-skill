@@ -145,19 +145,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   .frame {
     position: relative;
-    width: 100%;
+    width: __FRAME_WIDTH__;
+    height: __FRAME_HEIGHT__;
     max-width: __FRAME_MAX_WIDTH__;
     aspect-ratio: __ASPECT_RATIO__;
-    max-height: 72vh;
+    max-height: 76vh;
     background: #10171f;
-    border-radius: 14px;
+    border-radius: __FRAME_RADIUS__;
     overflow: hidden;
-    box-shadow: 0 24px 56px rgba(19, 32, 44, 0.16), 0 0 0 1px rgba(19, 32, 44, 0.1);
+    box-shadow: __FRAME_SHADOW__;
+  }
+  .frame.is-portrait {
+    border: 8px solid #161d26;
+    background: #0b0f14;
   }
   video {
     width: 100%;
     height: 100%;
-    object-fit: contain;
+    object-fit: cover;
     display: block;
     cursor: pointer;
   }
@@ -544,8 +549,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="bgm-list" id="bgmList"></div>
       <div class="vol-row" id="bgmVolRow" style="display:none">
         <span>配乐音量</span>
-        <input type="range" id="bgmVol" min="5" max="50" value="__INIT_BGM_VOL__" aria-label="背景音乐音量" />
-        <span id="bgmVolVal" style="font-family:var(--mono);width:32px;text-align:right;">__INIT_BGM_VOL__%</span>
+        <input type="range" id="bgmVol" min="5" max="100" value="__INIT_BGM_VOL__" aria-label="背景音乐音量" />
+        <span id="bgmVolVal" style="font-family:var(--mono);width:36px;text-align:right;">__INIT_BGM_VOL__%</span>
       </div>
     </section>
   </div>
@@ -569,6 +574,7 @@ const SUBTITLES = __SUBTITLES_JSON__;
 const BGM_OPTIONS = __BGM_JSON__;
 const HIGHLIGHT_KEYWORDS = __KEYWORDS_JSON__;
 const PREVIEW_DURATION = __PREVIEW_DURATION__;
+const IS_PORTRAIT = __IS_PORTRAIT__;
 
 let selectedStyleIdx = 0;
 let selectedSubIdx = 0;
@@ -836,7 +842,8 @@ function selectSubStyle(idx) {
   if (idx < 0 || idx >= SUBTITLE_STYLES.length) return;
   selectedSubIdx = idx;
   const sb = SUBTITLE_STYLES[idx];
-  videoBox.className = `frame sub-style-${sb.id}`;
+  const portraitCls = IS_PORTRAIT ? " is-portrait" : "";
+  videoBox.className = `frame${portraitCls} sub-style-${sb.id}`;
   updateSubtitle();
   renderOptions();
   updateSummary();
@@ -1487,11 +1494,28 @@ def main() -> None:
     else:
         # 竖屏（高明显大于宽）避开底部 20% 平台遮挡区，横屏/方屏保持 5.5%
         sub_bottom = "22%" if aspect_val < 0.85 else "5.5%"
-    frame_max_width = "460px" if aspect_val < 0.85 else ("680px" if aspect_val < 1.2 else "980px")
+    is_portrait = aspect_val < 0.85
+    if is_portrait:
+        frame_width = "auto"
+        frame_height = "min(74vh, 760px)"
+        frame_max_width = "100%"
+        frame_radius = "34px"
+        frame_shadow = "0 26px 60px rgba(15, 23, 34, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.08) inset"
+    else:
+        frame_width = "100%"
+        frame_height = "auto"
+        frame_max_width = "680px" if aspect_val < 1.2 else "980px"
+        frame_radius = "14px"
+        frame_shadow = "0 24px 56px rgba(19, 32, 44, 0.16), 0 0 0 1px rgba(19, 32, 44, 0.1)"
 
     html_out = (
         HTML_TEMPLATE.replace("__ASPECT_RATIO__", aspect_css)
+        .replace("__FRAME_WIDTH__", frame_width)
+        .replace("__FRAME_HEIGHT__", frame_height)
         .replace("__FRAME_MAX_WIDTH__", frame_max_width)
+        .replace("__FRAME_RADIUS__", frame_radius)
+        .replace("__FRAME_SHADOW__", frame_shadow)
+        .replace("__IS_PORTRAIT__", "true" if is_portrait else "false")
         .replace("__SUB_BOTTOM__", sub_bottom)
         .replace("__INIT_BGM_VOL__", str(init_bgm_vol))
         .replace("__DYNAMIC_SUB_CSS__", dynamic_sub_css)
