@@ -28,7 +28,7 @@ def parse_srt_time(ts: str) -> float:
     return h * 3600 + mi * 60 + s + ms / 1000.0
 
 
-def load_srt_preview(srt_path: Path, max_sec: float = 15.5) -> List[Dict[str, Any]]:
+def load_srt_preview(srt_path: Path, max_sec: float = 20.5) -> List[Dict[str, Any]]:
     """读取 SRT 中前 max_sec 秒内的字幕条目，保留句中标点、去除行尾标点。"""
     if not srt_path.exists():
         return []
@@ -617,7 +617,7 @@ const soloAudio = new Audio();
 soloAudio.volume = 0.65;
 soloAudio.addEventListener("ended", () => { soloPlayingIdx = -1; renderBgmOptions(); });
 
-document.getElementById("styleCount").textContent = `${STYLES.length} 套候选`;
+document.getElementById("styleCount").textContent = STYLES.length === 1 ? "精做 1 套" : `${STYLES.length} 套候选`;
 document.getElementById("subCount").textContent = `${SUBTITLE_STYLES.length} 款`;
 if (BGM_OPTIONS.length > 0) {
   bgmSection.style.display = "flex";
@@ -1259,9 +1259,9 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="生成视觉风格 × 字幕样式 × BGM 交互式审片页")
-    parser.add_argument("--styles-json", required=True, help="风格列表 JSON 文件路径（1~3 套候选风格及对应预览视频路径）")
+    parser.add_argument("--styles-json", required=True, help="风格列表 JSON 文件路径（默认 1 套精做样片，也兼容多套）")
     parser.add_argument("--srt", default="口播字幕文件.srt", help="SRT 字幕文件路径（自动截取预览时长内字幕）")
-    parser.add_argument("--duration", type=float, default=15.0, help="样片预览时长秒数（默认 15.0）")
+    parser.add_argument("--duration", type=float, default=20.0, help="样片预览时长秒数（默认 20.0）")
     parser.add_argument("--keywords", default="", help="可选：当前视频关键词高亮词（逗号分隔，无业务写死）")
     parser.add_argument("--keywords-json", default="", help="可选：关键词高亮词列表 JSON 文件路径")
     parser.add_argument(
@@ -1320,7 +1320,7 @@ def main() -> None:
             if vp.exists():
                 st["videoBase64"] = encode_preview_video_base64(vp, max_side=args.max_video_side)
 
-    audio_preview_sec = max(17.0, args.duration + 2.0)
+    audio_preview_sec = max(22.0, args.duration + 2.0)
     bgm_options: List[Dict[str, Any]] = []
     if args.bgm_json:
         bgm_path = Path(args.bgm_json).resolve()
