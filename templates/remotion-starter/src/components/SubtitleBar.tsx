@@ -81,7 +81,7 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
       : Math.round(height * (portrait ? 0.22 : 0.055));
 
   const shortSide = Math.min(width, height);
-  const baseFontSize = Math.round(shortSide * (portrait ? 0.032 : 0.033));
+  const baseFontSize = Math.round(shortSide * 0.033);
   const maxSafeFontSize = Math.round(shortSide * (portrait ? 0.037 : 0.04));
   const requestedFontSize = typeof boxStyle?.fontSize === 'number' ? boxStyle.fontSize : baseFontSize;
   const safeFontSize = Math.min(requestedFontSize, maxSafeFontSize);

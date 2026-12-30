@@ -157,13 +157,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow: __FRAME_SHADOW__;
   }
   .frame.is-portrait {
-    border: 8px solid #161d26;
+    outline: 8px solid #161d26;
+    outline-offset: 0;
     background: #0b0f14;
   }
   video {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     display: block;
     cursor: pointer;
   }
@@ -184,7 +185,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     display: none;
     text-align: center;
     font-size: __SUB_BASE_FONT__;
-    line-height: 1.3;
+    line-height: 1.28;
     font-weight: 700;
     max-width: 92%;
     word-break: break-word;
@@ -676,10 +677,10 @@ function fmtSec(sec) {
 }
 
 function volumePctToDb(pct) {
-  // 20% 对应基准 -18dB，按 20*log10(pct/20) 换算，区间钳制 [-32dB, -8dB]
-  const safePct = Math.max(1, Number(pct) || 20);
-  const db = -18 + 20 * Math.log10(safePct / 20);
-  return Math.round(Math.max(-32, Math.min(-8, db)) * 10) / 10;
+  // 与 HTML5 Audio.volume = pct/100 严格物理一致（20*log10(pct/100)），区间钳制 [-28dB, 0dB]
+  const safePct = Math.max(4, Math.min(100, Number(pct) || 18));
+  const db = 20 * Math.log10(safePct / 100);
+  return Math.round(Math.max(-28, Math.min(0, db)) * 10) / 10;
 }
 
 function syncPlayState() {
@@ -1519,9 +1520,9 @@ def main() -> None:
         frame_width = "auto"
         frame_height = "min(74vh, 760px)"
         frame_max_width = "100%"
-        frame_radius = "34px"
-        frame_shadow = "0 26px 60px rgba(15, 23, 34, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.08) inset"
-        sub_base_font = "clamp(12px, 3.4cqi, 18px)"
+        frame_radius = "30px"
+        frame_shadow = "0 26px 60px rgba(15, 23, 34, 0.28)"
+        sub_base_font = "clamp(12px, 3.3cqi, 18px)"
         sub_layer_padding = "0 12% 0 6%"
     elif aspect_val < 1.25:
         frame_width = "100%"
@@ -1537,7 +1538,7 @@ def main() -> None:
         frame_max_width = "980px"
         frame_radius = "14px"
         frame_shadow = "0 24px 56px rgba(19, 32, 44, 0.16), 0 0 0 1px rgba(19, 32, 44, 0.1)"
-        sub_base_font = "clamp(13px, 1.9cqi, 22px)"
+        sub_base_font = "clamp(13px, 1.86cqi, 22px)"
         sub_layer_padding = "0 6%"
 
     html_out = (

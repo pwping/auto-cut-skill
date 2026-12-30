@@ -132,7 +132,7 @@ python scripts/build_preview_html.py \
 若原始口播声音偏小或有轻微底噪，可在混音前对人声做温和降噪与响度提升（如 `highpass=f=80,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11`）。启用 BGM 时用 FFmpeg 一步完成人声闪避与通用兼容封装：
 ```bash
 ffmpeg -y -i raw_render.mp4 -stream_loop -1 -i "<BGM_PATH>" \
-  -filter_complex "[1:a]volume=<BGM_VOLUME_DB>dB[bgm];[bgm][0:a]sidechaincompress=threshold=0.02:ratio=6:attack=50:release=300[ducked];[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=2[aout]" \
+  -filter_complex "[1:a]volume=<BGM_VOLUME_DB>dB[bgm];[bgm][0:a]sidechaincompress=threshold=0.03:ratio=3:attack=40:release=280[ducked];[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=2[aout]" \
   -map 0:v -map "[aout]" \
   -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p \
   -c:a aac -b:a 192k -movflags +faststart \
