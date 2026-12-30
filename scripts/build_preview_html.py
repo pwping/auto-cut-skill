@@ -176,7 +176,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     bottom: __SUB_BOTTOM__;
     display: flex;
     justify-content: center;
-    padding: 0 5%;
+    padding: __SUB_LAYER_PADDING__;
     pointer-events: none;
     z-index: 10;
   }
@@ -1469,37 +1469,52 @@ def main() -> None:
     if not sub_styles:
         sub_styles = [dict(MINIMAL_FALLBACK_SUBTITLE)]
 
-    # 动态生成所有候选字幕的 CSS（零预设、零限制，100% 忠实呈现模型自由设计的任意样式）
+    # 动态生成所有候选字幕的 CSS（零预设、零限制，同时自动等比收敛 1080p 级超大 padding 防预览框显肥）
+    aspect_css, aspect_val = parse_aspect_ratio(args.aspect)
+    is_portrait = aspect_val < 0.85
+
+    def _normalize_preview_css(raw_css: str) -> str:
+        scale = 0.42 if is_portrait else 0.55
+
+        def _shrink_padding(m: re.Match[str]) -> str:
+            vals = m.group(1)
+
+            def _px(pm: re.Match[str]) -> str:
+                v = float(pm.group(1))
+                return f"{max(2, round(v * scale))}px" if v > 10 else pm.group(0)
+
+            return "padding:" + re.sub(r"(\d+(?:\.\d+)?)px", _px, vals)
+
+        return re.sub(r"padding\s*:\s*([^;]+)", _shrink_padding, raw_css, flags=re.IGNORECASE)
+
     css_blocks: List[str] = []
     for idx, sb in enumerate(sub_styles, start=1):
         sid = re.sub(r"[^A-Za-z0-9_-]", "-", str(sb.get("id") or f"sub-{idx}")).strip("-") or f"sub-{idx}"
         sb["id"] = sid
         if sb.get("css"):
-            css_blocks.append(f".sub-style-{sid} .sub-text {{ {sb['css']} }}")
+            css_blocks.append(f".sub-style-{sid} .sub-text {{ {_normalize_preview_css(str(sb['css']))} }}")
         if sb.get("keywordHighlight"):
             if sb.get("keywordCss"):
                 css_blocks.append(f".sub-style-{sid} .kw {{ {sb['keywordCss']} }}")
             else:
                 kw_color = sb.get("keywordColor", "#facc15")
                 css_blocks.append(
-                    f".sub-style-{sid} .kw {{ color: {kw_color}; font-size: 1.12em; font-weight: 900; padding: 0 2px; }}"
+                    f".sub-style-{sid} .kw {{ color: {kw_color}; font-size: 1.08em; font-weight: 900; padding: 0 2px; }}"
                 )
     dynamic_sub_css = "\n  ".join(css_blocks)
 
     subtitles = load_srt_preview(Path(args.srt).resolve(), max_sec=args.duration + 0.5)
     keywords = load_highlight_keywords(args.keywords, args.keywords_json)
 
-    aspect_css, aspect_val = parse_aspect_ratio(args.aspect)
     if args.sub_bottom.strip():
         sub_bottom = args.sub_bottom.strip()
-    elif aspect_val < 0.85 and preset_info["sub_bottom_portrait"]:
+    elif is_portrait and preset_info["sub_bottom_portrait"]:
         sub_bottom = preset_info["sub_bottom_portrait"]
-    elif aspect_val >= 0.85 and preset_info["sub_bottom_landscape"]:
+    elif not is_portrait and preset_info["sub_bottom_landscape"]:
         sub_bottom = preset_info["sub_bottom_landscape"]
     else:
         # 竖屏（高明显大于宽）避开底部 20% 平台遮挡区，横屏/方屏保持 5.5%
-        sub_bottom = "22%" if aspect_val < 0.85 else "5.5%"
-    is_portrait = aspect_val < 0.85
+        sub_bottom = "22%" if is_portrait else "5.5%"
     if is_portrait:
         frame_width = "auto"
         frame_height = "min(74vh, 760px)"
@@ -1507,13 +1522,23 @@ def main() -> None:
         frame_radius = "34px"
         frame_shadow = "0 26px 60px rgba(15, 23, 34, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.08) inset"
         sub_base_font = "clamp(12px, 3.4cqi, 18px)"
+        sub_layer_padding = "0 12% 0 6%"
+    elif aspect_val < 1.25:
+        frame_width = "100%"
+        frame_height = "auto"
+        frame_max_width = "680px"
+        frame_radius = "14px"
+        frame_shadow = "0 24px 56px rgba(19, 32, 44, 0.16), 0 0 0 1px rgba(19, 32, 44, 0.1)"
+        sub_base_font = "clamp(13px, 2.8cqi, 22px)"
+        sub_layer_padding = "0 6%"
     else:
         frame_width = "100%"
         frame_height = "auto"
-        frame_max_width = "680px" if aspect_val < 1.2 else "980px"
+        frame_max_width = "980px"
         frame_radius = "14px"
         frame_shadow = "0 24px 56px rgba(19, 32, 44, 0.16), 0 0 0 1px rgba(19, 32, 44, 0.1)"
-        sub_base_font = "clamp(14px, 2.2cqi, 24px)"
+        sub_base_font = "clamp(13px, 1.9cqi, 22px)"
+        sub_layer_padding = "0 6%"
 
     html_out = (
         HTML_TEMPLATE.replace("__ASPECT_RATIO__", aspect_css)
@@ -1523,6 +1548,7 @@ def main() -> None:
         .replace("__FRAME_RADIUS__", frame_radius)
         .replace("__FRAME_SHADOW__", frame_shadow)
         .replace("__SUB_BASE_FONT__", sub_base_font)
+        .replace("__SUB_LAYER_PADDING__", sub_layer_padding)
         .replace("__IS_PORTRAIT__", "true" if is_portrait else "false")
         .replace("__SUB_BOTTOM__", sub_bottom)
         .replace("__INIT_BGM_VOL__", str(init_bgm_vol))
