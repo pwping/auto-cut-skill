@@ -182,9 +182,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .sub-text {
     display: none;
     text-align: center;
-    line-height: 1.32;
-    font-weight: 800;
-    max-width: 90%;
+    line-height: 1.28;
+    font-weight: 700;
+    max-width: 92%;
     word-break: break-word;
     transition: opacity 0.12s ease;
   }

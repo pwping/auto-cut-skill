@@ -78,7 +78,7 @@ description: >-
 
 1. 复制 `templates/remotion-starter/` 到 `.remotion-work/`，结合 `口播字幕词级.json` 与全部素材编写动效工程，同步用 `scripts/sfx/render_sfx.py` 生成贴合动作的轻音效（`sfx_mix.wav`，音量 `0.30~0.42` 不抢人声）。
 2. 仅渲染**前 20 秒的 1 套精做样片**（`hideSubtitle: true`，由预览页实时叠加字幕；例如 `30fps` 用 `--frames=0-599`），确保样片带完整原声。
-3. 原创 **3 款差异化字幕样式**写入 `preview_subtitles.json`（有参考字幕则置顶第 1 位 + 2 款原创），并按需用 `scripts/generate_bgm.py` 合成 1 首定制卡点 BGM，运行：
+3. 原创 **3 款差异化且轻盈精致的字幕样式**写入 `preview_subtitles.json`（竖屏字号克制在 32～36px、优先单行、严禁两行大字套巨型厚重黑药丸；有参考字幕则置顶第 1 位 + 2 款原创），并按需用 `scripts/generate_bgm.py` 合成 1 首定制卡点 BGM，运行：
    ```bash
    python scripts/build_preview_html.py \
      --styles-json preview_styles.json \

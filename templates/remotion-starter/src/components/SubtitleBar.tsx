@@ -81,7 +81,7 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
       : Math.round(height * (portrait ? 0.22 : 0.055));
 
   const shortSide = Math.min(width, height);
-  const baseFontSize = Math.round(shortSide * (portrait ? 0.041 : 0.036));
+  const baseFontSize = Math.round(shortSide * (portrait ? 0.032 : 0.033));
 
   const parts = enableKeywordHighlight
     ? cleanText
@@ -93,9 +93,9 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
   const mergedBoxStyle: React.CSSProperties = {
     fontFamily,
     fontSize: baseFontSize,
-    fontWeight: 800,
-    lineHeight: 1.32,
-    maxWidth: portrait ? '82%' : '86%',
+    fontWeight: 700,
+    lineHeight: 1.28,
+    maxWidth: '100%',
     textAlign: 'center',
     wordBreak: 'break-word',
     whiteSpace: 'normal',
@@ -112,7 +112,7 @@ export const SubtitleBar: React.FC<SubtitleBarProps> = ({
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'center',
-        padding: portrait ? '0 16% 0 6%' : '0 5%',
+        padding: portrait ? '0 12% 0 6%' : '0 6%',
         pointerEvents: 'none',
         zIndex: 60,
       }}
