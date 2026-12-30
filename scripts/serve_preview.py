@@ -35,7 +35,6 @@ def main() -> None:
     if not html_path.exists():
         raise FileNotFoundError(f"找不到审片页面：{html_path}")
     out_path = Path(args.out).resolve()
-    html_bytes = html_path.read_bytes()
     write_lock = threading.Lock()
 
     class PreviewHandler(BaseHTTPRequestHandler):
@@ -45,6 +44,11 @@ def main() -> None:
         def do_GET(self) -> None:
             clean_path = self.path.split("?", 1)[0]
             if clean_path in ("/", "/index.html"):
+                if not html_path.exists():
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                html_bytes = html_path.read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(html_bytes)))

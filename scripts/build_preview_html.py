@@ -145,7 +145,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   .frame {
     position: relative;
-    container-type: inline-size;
     width: __FRAME_WIDTH__;
     height: __FRAME_HEIGHT__;
     max-width: __FRAME_MAX_WIDTH__;
@@ -194,8 +193,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .sub-text.visible { display: inline-block; }
 
   __DYNAMIC_SUB_CSS__
-  /* 强制按视频容器实际宽度等比缩放字号，彻底杜绝 1080p 像素字号或 vw 在窄竖屏框里放大 3 倍 */
-  .frame .sub-text { font-size: __SUB_BASE_FONT__ !important; }
+  /* 强制按视频容器真实像素宽度等比缩放字号（ResizeObserver 实时写入 --sub-font-px，兜底静态安全像素），彻底杜绝 1080p 像素字号或 cqi 兼容问题导致巨字 */
+  .frame .sub-text { font-size: var(--sub-font-px, __SUB_FALLBACK_FONT__) !important; }
   .frame .sub-text .kw { font-size: 1.08em !important; }
 
   .floating-dock {
@@ -581,6 +580,9 @@ const BGM_OPTIONS = __BGM_JSON__;
 const HIGHLIGHT_KEYWORDS = __KEYWORDS_JSON__;
 const PREVIEW_DURATION = __PREVIEW_DURATION__;
 const IS_PORTRAIT = __IS_PORTRAIT__;
+const SUB_FONT_RATIO = __SUB_FONT_RATIO__;
+const SUB_FONT_MIN_PX = __SUB_FONT_MIN_PX__;
+const SUB_FONT_MAX_PX = __SUB_FONT_MAX_PX__;
 
 let selectedStyleIdx = 0;
 let selectedSubIdx = 0;
@@ -1038,9 +1040,21 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+function syncSubtitleFontScale() {
+  const w = videoBox ? videoBox.clientWidth : 0;
+  if (!w || w <= 0) return;
+  const px = Math.max(SUB_FONT_MIN_PX, Math.min(SUB_FONT_MAX_PX, w * SUB_FONT_RATIO));
+  videoBox.style.setProperty("--sub-font-px", `${px.toFixed(2)}px`);
+}
+if (typeof ResizeObserver !== "undefined" && videoBox) {
+  new ResizeObserver(syncSubtitleFontScale).observe(videoBox);
+}
+window.addEventListener("resize", syncSubtitleFontScale);
+
 selectSubStyle(0);
 selectStyle(0, false);
 if (BGM_OPTIONS.length > 0) selectBgm(0);
+syncSubtitleFontScale();
 syncPlayState();
 </script>
 </body>
@@ -1477,16 +1491,32 @@ def main() -> None:
     def _normalize_preview_css(raw_css: str) -> str:
         scale = 0.42 if is_portrait else 0.55
 
+        # 彻底剥离候选样式中的 font-size（避免任何兼容回退导致 1080p 的 34px/35px 在窄预览框里爆成巨字）
+        cleaned = re.sub(r"(?:^|(?<=;))\s*font-size\s*:[^;]+;?", "", raw_css, flags=re.IGNORECASE)
+
         def _shrink_padding(m: re.Match[str]) -> str:
             vals = m.group(1)
 
             def _px(pm: re.Match[str]) -> str:
                 v = float(pm.group(1))
-                return f"{max(2, round(v * scale))}px" if v > 10 else pm.group(0)
+                return f"{max(2, round(v * scale))}px" if v > 8 else pm.group(0)
 
             return "padding:" + re.sub(r"(\d+(?:\.\d+)?)px", _px, vals)
 
-        return re.sub(r"padding\s*:\s*([^;]+)", _shrink_padding, raw_css, flags=re.IGNORECASE)
+        def _shrink_stroke(m: re.Match[str]) -> str:
+            val = float(m.group(1))
+            rest = m.group(2)
+            scaled = max(0.5, round(val * scale, 2))
+            return f"-webkit-text-stroke: {scaled}px{rest}"
+
+        cleaned = re.sub(r"padding\s*:\s*([^;]+)", _shrink_padding, cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(
+            r"-webkit-text-stroke\s*:\s*(\d+(?:\.\d+)?)px([^;]*)",
+            _shrink_stroke,
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        return cleaned.strip()
 
     css_blocks: List[str] = []
     for idx, sb in enumerate(sub_styles, start=1):
@@ -1522,7 +1552,11 @@ def main() -> None:
         frame_max_width = "100%"
         frame_radius = "30px"
         frame_shadow = "0 26px 60px rgba(15, 23, 34, 0.28)"
-        sub_base_font = "clamp(12px, 3.3cqi, 18px)"
+        sub_base_font = "14px"
+        sub_fallback_font = "14px"
+        sub_font_ratio = "0.033"
+        sub_font_min_px = "12"
+        sub_font_max_px = "18"
         sub_layer_padding = "0 12% 0 6%"
     elif aspect_val < 1.25:
         frame_width = "100%"
@@ -1530,7 +1564,11 @@ def main() -> None:
         frame_max_width = "680px"
         frame_radius = "14px"
         frame_shadow = "0 24px 56px rgba(19, 32, 44, 0.16), 0 0 0 1px rgba(19, 32, 44, 0.1)"
-        sub_base_font = "clamp(13px, 2.8cqi, 22px)"
+        sub_base_font = "18px"
+        sub_fallback_font = "18px"
+        sub_font_ratio = "0.033"
+        sub_font_min_px = "13"
+        sub_font_max_px = "22"
         sub_layer_padding = "0 6%"
     else:
         frame_width = "100%"
@@ -1538,7 +1576,11 @@ def main() -> None:
         frame_max_width = "980px"
         frame_radius = "14px"
         frame_shadow = "0 24px 56px rgba(19, 32, 44, 0.16), 0 0 0 1px rgba(19, 32, 44, 0.1)"
-        sub_base_font = "clamp(13px, 1.86cqi, 22px)"
+        sub_base_font = "17px"
+        sub_fallback_font = "17px"
+        sub_font_ratio = "0.0186"
+        sub_font_min_px = "13"
+        sub_font_max_px = "22"
         sub_layer_padding = "0 6%"
 
     html_out = (
@@ -1549,6 +1591,10 @@ def main() -> None:
         .replace("__FRAME_RADIUS__", frame_radius)
         .replace("__FRAME_SHADOW__", frame_shadow)
         .replace("__SUB_BASE_FONT__", sub_base_font)
+        .replace("__SUB_FALLBACK_FONT__", sub_fallback_font)
+        .replace("__SUB_FONT_RATIO__", sub_font_ratio)
+        .replace("__SUB_FONT_MIN_PX__", sub_font_min_px)
+        .replace("__SUB_FONT_MAX_PX__", sub_font_max_px)
         .replace("__SUB_LAYER_PADDING__", sub_layer_padding)
         .replace("__IS_PORTRAIT__", "true" if is_portrait else "false")
         .replace("__SUB_BOTTOM__", sub_bottom)
