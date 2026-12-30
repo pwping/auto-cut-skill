@@ -145,6 +145,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   .frame {
     position: relative;
+    container-type: inline-size;
     width: __FRAME_WIDTH__;
     height: __FRAME_HEIGHT__;
     max-width: __FRAME_MAX_WIDTH__;
@@ -182,7 +183,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .sub-text {
     display: none;
     text-align: center;
-    line-height: 1.28;
+    font-size: __SUB_BASE_FONT__;
+    line-height: 1.3;
     font-weight: 700;
     max-width: 92%;
     word-break: break-word;
@@ -191,6 +193,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .sub-text.visible { display: inline-block; }
 
   __DYNAMIC_SUB_CSS__
+  /* 强制按视频容器实际宽度等比缩放字号，彻底杜绝 1080p 像素字号或 vw 在窄竖屏框里放大 3 倍 */
+  .frame .sub-text { font-size: __SUB_BASE_FONT__ !important; }
+  .frame .sub-text .kw { font-size: 1.08em !important; }
 
   .floating-dock {
     width: 100%;
@@ -1501,12 +1506,14 @@ def main() -> None:
         frame_max_width = "100%"
         frame_radius = "34px"
         frame_shadow = "0 26px 60px rgba(15, 23, 34, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.08) inset"
+        sub_base_font = "clamp(12px, 3.4cqi, 18px)"
     else:
         frame_width = "100%"
         frame_height = "auto"
         frame_max_width = "680px" if aspect_val < 1.2 else "980px"
         frame_radius = "14px"
         frame_shadow = "0 24px 56px rgba(19, 32, 44, 0.16), 0 0 0 1px rgba(19, 32, 44, 0.1)"
+        sub_base_font = "clamp(14px, 2.2cqi, 24px)"
 
     html_out = (
         HTML_TEMPLATE.replace("__ASPECT_RATIO__", aspect_css)
@@ -1515,6 +1522,7 @@ def main() -> None:
         .replace("__FRAME_MAX_WIDTH__", frame_max_width)
         .replace("__FRAME_RADIUS__", frame_radius)
         .replace("__FRAME_SHADOW__", frame_shadow)
+        .replace("__SUB_BASE_FONT__", sub_base_font)
         .replace("__IS_PORTRAIT__", "true" if is_portrait else "false")
         .replace("__SUB_BOTTOM__", sub_bottom)
         .replace("__INIT_BGM_VOL__", str(init_bgm_vol))
