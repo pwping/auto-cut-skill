@@ -520,9 +520,39 @@ def snap_segments_to_valleys(
         start_snapped = False
         end_snapped = False
 
-        # 1. 起点吸附：若起点处于明显发声中，向前搜索最近的低能量谷底保住句首字
+        is_first = idx == 0
+        is_last = idx == len(ordered) - 1
+
+        # 1. 起点吸附：
+        #    - 普通句段：若起点处于明显发声中，向前搜索最近的低能量谷底保住句首字；
+        #    - 全片首段（is_first）：即使起点恰好落在首字前的字间短闭塞或 Whisper 标晚，
+        #      也向前扫描（最多 0.40s）跨越 ≤0.18s 的短间隙，直至真正片头静音（连续静音 ≥0.18s），
+        #      彻底避免吞掉全片开头第一个字（且不会跨越长停顿吃进片头试麦废话）。
         s_idx = sec_to_idx(s)
-        if envelope_db[s_idx] > voice_thresh_db:
+        if is_first:
+            min_s_limit = max(0.0, s - max(snap_start_max, 0.40))
+            lo_idx = sec_to_idx(min_s_limit)
+            min_quiet_frames = max(1, int(round(0.18 / step)))
+            quiet_run = 0
+            last_voice_idx: Optional[int] = s_idx if envelope_db[s_idx] > voice_thresh_db else None
+            for i in range(s_idx, lo_idx - 1, -1):
+                if envelope_db[i] > voice_thresh_db:
+                    last_voice_idx = i
+                    quiet_run = 0
+                else:
+                    quiet_run += 1
+                    if quiet_run >= min_quiet_frames:
+                        break
+            if last_voice_idx is not None:
+                # 停在最靠前的有效发声帧之前 1~4 帧的低能量谷底
+                valley_lo = max(lo_idx, last_voice_idx - 4)
+                best_i = min(range(valley_lo, last_voice_idx + 1), key=lambda k: envelope_db[k])
+                if best_i < s_idx:
+                    new_s = best_i * step
+                    start_snapped = True
+            if abs(new_s - s) >= 0.015:
+                adjusted_count += 1
+        elif envelope_db[s_idx] > voice_thresh_db:
             gap_prev = max(0.0, s - prev_orig_e) if idx > 0 else s
             # 绝不越过前段与本段之间的中点，避免把前段待删废词拉回来
             safe_prev_floor = max(prev_e + 0.02, prev_orig_e + gap_prev * 0.45) if idx > 0 else 0.0
@@ -548,9 +578,36 @@ def snap_segments_to_valleys(
             if abs(new_s - s) >= 0.015:
                 adjusted_count += 1
 
-        # 2. 终点吸附：若终点处于明显发声中，向后搜索直至尾音落入谷底
+        # 2. 终点吸附：
+        #    - 普通句段：若终点处于明显发声中，向后搜索直至尾音落入谷底；
+        #    - 全片尾段（is_last）：即使 Whisper 尾时间戳偏早并恰好落在字间短闭塞（如 50~180ms 辅音停顿），
+        #      也向后扫描（最多 1.00s）跨越 ≤0.25s 的字间短间隙，直至真正句末静音（连续静音 ≥0.25s），
+        #      彻底避免吞掉全片最后一个字（同时遇到 ≥0.25s 静音立即停住，绝不吃进后面隔着停顿的废话）。
         e_idx = sec_to_idx(e)
-        if envelope_db[e_idx] > voice_thresh_db:
+        if is_last:
+            max_e_limit = min(total_duration, e + max(snap_end_max, 1.00))
+            hi_idx = sec_to_idx(max_e_limit)
+            min_quiet_frames = max(1, int(round(0.25 / step)))
+            quiet_run = 0
+            last_voice_idx = e_idx if envelope_db[e_idx] > voice_thresh_db else None
+            for i in range(e_idx, hi_idx + 1):
+                if envelope_db[i] > voice_thresh_db:
+                    last_voice_idx = i
+                    quiet_run = 0
+                else:
+                    quiet_run += 1
+                    if quiet_run >= min_quiet_frames:
+                        break
+            if last_voice_idx is not None:
+                # 停在最后有效发声帧之后 1~6 帧的低能量谷底
+                valley_hi = min(hi_idx, last_voice_idx + 6)
+                best_i = min(range(last_voice_idx, valley_hi + 1), key=lambda k: envelope_db[k])
+                if best_i > e_idx:
+                    new_e = best_i * step
+                    end_snapped = True
+            if abs(new_e - e) >= 0.015:
+                adjusted_count += 1
+        elif envelope_db[e_idx] > voice_thresh_db:
             gap_next = max(0.0, next_s - e) if idx + 1 < len(ordered) else (total_duration - e)
             safe_next_ceil = min(next_s - 0.02, e + gap_next * 0.55) if idx + 1 < len(ordered) else total_duration
             max_e_limit = min(total_duration, e + snap_end_max, max(e, safe_next_ceil))
@@ -621,9 +678,10 @@ def normalize_segments(
 
         # 已吸附到谷底的切点仅加极轻呼吸余量，防止重新跨过谷底吃进待删词
         # 吸附后的切点已落在静音谷底，向静音里多留一点呼吸余量不会吃进废词（相邻间隔另有比例钳制），
-        # 严禁缩短句尾留白，否则 Whisper 偏早的词尾时间戳会导致吞掉最后一个字。
-        eff_pad_s = pad_start
-        eff_pad_e = pad_end
+        # 严禁缩短句尾留白，否则 Whisper 偏早的词尾时间戳会导致吞掉最后一个字；
+        # 全片首段与全片尾段适当放宽起止呼吸余量，杜绝开头吃半字或结尾急促截断。
+        eff_pad_s = max(pad_start, 0.12) if idx == 0 else pad_start
+        eff_pad_e = max(pad_end, 0.22) if idx == n - 1 else pad_end
 
         # 检查与上一段的原始间隔，防止向左扩 pad 吃进已删废词
         if idx > 0:
