@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-阶段 3A / 3B 渲染后自动抽帧质检脚本
+阶段 3 / 4 渲染后自动抽帧质检脚本
 功能：
-读取 storyboard.json 与已渲染视频（15 秒样片或完整成片），
-自动计算每个核心分镜的典型帧（场景中点 + 全部 highlight 标注中点），
-按视频实际时长自动过滤越界时间点，一键批量抽帧输出 JPG 与结构化 JSON，
-供 Agent 使用 read_file 逐帧亲眼验收构图、字幕防撞车、PiP 防遮挡与标注防裁切。
+读取 storyboard.json 与已渲染视频（20 秒样片或完整成片），
+自动计算每个核心分镜的典型帧（全部 clicks 精确触发帧 + 全部 highlight 标注中点 + 场景代表帧），
+按视频实际时长自动过滤越界时间点，一键批量抽帧输出 JPG、可选多宫格验收拼图与结构化 JSON，
+供 Agent 使用 read_file 逐帧亲眼验收构图、字幕防撞车、PiP 防遮挡与定位精准度（零偏移）。
 """
 
 import argparse
@@ -14,6 +14,13 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    from PIL import Image, ImageDraw, ImageFont
+
+    HAS_PIL = True
+except Exception:
+    HAS_PIL = False
 
 
 def probe_video_duration(video_path: Path) -> Optional[float]:
@@ -40,8 +47,15 @@ def probe_video_duration(video_path: Path) -> Optional[float]:
 def collect_sample_points(
     storyboard: Dict[str, Any],
     max_sec: Optional[float],
+    only_targets: bool = False,
+    click_offset_sec: float = 0.06,
 ) -> List[Tuple[str, float]]:
-    """从 storyboard.json 提取待检采样点：(标签, 秒数)。"""
+    """
+    从 storyboard.json 提取待检采样点：(标签, 秒数)。
+    - 所有 clicks：抽取精确触发后 click_offset_sec（默认 +0.06s，动效落点最清晰瞬间），确保每个模拟点击都被肉眼核验；
+    - 所有 highlights：抽取每个 highlight 的中点；
+    - 无定位目标的场景：当 only_targets=False 时抽取场景 45% 处代表帧。
+    """
     points: List[Tuple[str, float]] = []
     scenes = storyboard.get("scenes", []) or []
 
@@ -55,24 +69,28 @@ def collect_sample_points(
             continue
 
         effective_e = min(e, max_sec - 0.1) if max_sec is not None else e
+        clicks = sc.get("clicks", []) or []
         highlights = sc.get("highlights", []) or []
 
-        if highlights:
-            # 有标注的场景：优先抽取每个 highlight 的中点，确保所有标注框都被肉眼核验
-            for h_idx, hl in enumerate(highlights, start=1):
-                hs = float(hl.get("startSec", s))
-                he = float(hl.get("endSec", effective_e))
-                mid = round((hs + he) / 2.0, 2)
-                if max_sec is None or mid < max_sec - 0.05:
-                    points.append((f"{sid}_hl{h_idx}", max(0.05, mid)))
-        else:
-            # 无标注的场景：抽取场景开场入场完成后的稳定帧（约 45% 处）
+        for c_idx, ck in enumerate(clicks, start=1):
+            at_sec = float(ck.get("atSec", s))
+            ts = round(min(effective_e, max(0.05, at_sec + click_offset_sec)), 2)
+            if max_sec is None or ts < max_sec - 0.05:
+                points.append((f"{sid}_click{c_idx}", ts))
+
+        for h_idx, hl in enumerate(highlights, start=1):
+            hs = float(hl.get("startSec", s))
+            he = float(hl.get("endSec", effective_e))
+            mid = round((hs + he) / 2.0, 2)
+            if max_sec is None or mid < max_sec - 0.05:
+                points.append((f"{sid}_hl{h_idx}", max(0.05, mid)))
+
+        if not clicks and not highlights and not only_targets:
             mid = round(s + (effective_e - s) * 0.45, 2)
             if max_sec is None or mid < max_sec - 0.05:
                 points.append((sid, max(0.05, mid)))
 
-    # 若 storyboard 场景为空或全超范围，按视频时长均匀保底抽 3 帧
-    if not points and max_sec and max_sec > 0.5:
+    if not points and not only_targets and max_sec and max_sec > 0.5:
         for i, ratio in enumerate((0.2, 0.5, 0.8), start=1):
             points.append((f"sample_{i}", round(max_sec * ratio, 2)))
     return points
@@ -107,6 +125,71 @@ def extract_frame(video_path: Path, timestamp: float, out_file: Path, max_side: 
         return False
 
 
+def build_contact_sheets(
+    extracted: List[Dict[str, Any]],
+    out_dir: Path,
+    prefix: str,
+    cols: int = 4,
+    chunk_size: int = 12,
+) -> List[str]:
+    """将抽出的验收帧按每 12 帧拼成多宫格总览图，方便一次 read_file 快速复检全部落点。"""
+    if not HAS_PIL or not extracted:
+        return []
+    sheets: List[str] = []
+    for i in range(0, len(extracted), chunk_size):
+        chunk = extracted[i : i + chunk_size]
+        imgs: List[Tuple["Image.Image", str]] = []
+        for item in chunk:
+            p = Path(item["image"])
+            if not p.exists():
+                continue
+            with Image.open(p) as im:
+                rgb = im.convert("RGB")
+                scale = min(360 / rgb.width, 540 / rgb.height, 1.0)
+                nw = max(2, int(round(rgb.width * scale)))
+                nh = max(2, int(round(rgb.height * scale)))
+                imgs.append((rgb.resize((nw, nh), Image.Resampling.LANCZOS), f"{item['label']} ({item['sec']:.2f}s)"))
+        if not imgs:
+            continue
+        cell_w = max(im.width for im, _ in imgs)
+        cell_h = max(im.height for im, _ in imgs)
+        pad, title_h = 12, 28
+        actual_cols = min(cols, len(imgs))
+        rows = (len(imgs) + actual_cols - 1) // actual_cols
+        canvas = Image.new("RGB", (pad + actual_cols * (cell_w + pad), pad + rows * (cell_h + title_h + pad)), (15, 23, 42))
+        draw = ImageDraw.Draw(canvas)
+        font = None
+        for fp in (
+            Path("C:/Windows/Fonts/msyh.ttc"),
+            Path("C:/Windows/Fonts/arial.ttf"),
+            Path("/System/Library/Fonts/PingFang.ttc"),
+            Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        ):
+            if fp.exists():
+                try:
+                    font = ImageFont.truetype(str(fp), size=14)
+                    break
+                except Exception:
+                    pass
+        if font is None:
+            try:
+                font = ImageFont.load_default()
+            except Exception:
+                font = None
+        for idx, (im, title) in enumerate(imgs):
+            r, c = idx // actual_cols, idx % actual_cols
+            x = pad + c * (cell_w + pad)
+            y = pad + r * (cell_h + title_h + pad)
+            draw.rectangle([x, y, x + cell_w, y + title_h - 2], fill=(30, 41, 59))
+            draw.text((x + 8, y + 7), title[:44], fill=(248, 250, 252), font=font)
+            canvas.paste(im, (x + (cell_w - im.width) // 2, y + title_h + (cell_h - im.height) // 2))
+        out_sheet = out_dir / f"{prefix}contact_sheet_{i // chunk_size + 1}.jpg"
+        canvas.save(out_sheet, quality=90)
+        sheets.append(str(out_sheet))
+    return sheets
+
+
 def build_compare_grids(
     video_paths: List[Path],
     times: List[float],
@@ -124,7 +207,6 @@ def build_compare_grids(
         color_out = out_dir / f"compare_styles_t{ts:.2f}s.jpg"
         wire_out = out_dir / f"compare_styles_t{ts:.2f}s_wireframe.jpg"
 
-        # 先探测第一路视频比例，确定统一单元格高度
         cell_h = round(cell_width * 9 / 16)
         try:
             wh = subprocess.check_output(
@@ -213,28 +295,31 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="按 storyboard.json 自动批量抽帧用于第 3/4 步画面自检与 3 风格防换皮对比")
+    parser = argparse.ArgumentParser(
+        description="按 storyboard.json 自动批量抽帧用于第 3/4 步画面自检（含全部 clicks 触发帧）与多风格对比"
+    )
     parser.add_argument("--video", default="", help="待验收的视频路径（单视频抽帧模式）")
     parser.add_argument(
         "--compare-videos",
         default="",
-        help="多套候选风格同秒网格对比模式：逗号分隔多个样片路径（如 preview-style-1.mp4,preview-style-2.mp4,preview-style-3.mp4）",
+        help="多套候选风格同秒网格对比模式：逗号分隔多个样片路径",
     )
-    parser.add_argument(
-        "--compare-times",
-        default="",
-        help="可选：多风格对比采样秒数，逗号分隔（默认自动取 storyboard 前 15 秒内最多 3 个代表镜头中点）",
-    )
+    parser.add_argument("--compare-times", default="", help="可选：多风格对比采样秒数，逗号分隔")
     parser.add_argument("--storyboard", default="storyboard.json", help="分镜 JSON 路径")
-    parser.add_argument("--prefix", default="", help="输出图片前缀（例如 s1 / s2 / final）")
+    parser.add_argument("--prefix", default="", help="输出图片前缀（例如 s1 / final）")
     parser.add_argument("--out-dir", default=".render-check", help="抽帧输出目录（默认 .render-check）")
     parser.add_argument("--max-side", type=int, default=1280, help="抽帧图最大边长（默认 1280）")
-    parser.add_argument("--max-sec", type=float, default=None, help="可选：限制最大抽帧时间秒数（默认按视频实际时长）")
+    parser.add_argument("--max-sec", type=float, default=None, help="可选：限制最大抽帧时间秒数")
+    parser.add_argument("--max-frames", type=int, default=0, help="可选：最多均匀保留的代表帧数量（默认 0 不限制）")
     parser.add_argument(
-        "--max-frames",
-        type=int,
-        default=0,
-        help="可选：最多均匀保留的代表帧数量（默认 0 不限制；导出 motion-preset/preview-frames 时建议设为 4 或 5）",
+        "--only-targets",
+        action="store_true",
+        help="仅抽取 clicks 触发帧与 highlights 中点帧，专门核验定位精准度",
+    )
+    parser.add_argument(
+        "--contact-sheet",
+        action="store_true",
+        help="额外生成多宫格总览拼图，便于一次 read_file 快速复核所有帧",
     )
     args = parser.parse_args()
 
@@ -246,7 +331,7 @@ def main() -> None:
     if sb_path.exists():
         storyboard = json.loads(sb_path.read_text(encoding="utf-8-sig"))
 
-    # 模式 A：多套风格同秒彩色网格 + 去色线框骨架对比（防换皮核验）
+    # 模式 A：多套风格同秒彩色网格 + 去色线框骨架对比
     if args.compare_videos.strip():
         vpaths = [Path(p.strip()).resolve() for p in args.compare_videos.split(",") if p.strip()]
         missing = [str(p) for p in vpaths if not p.exists()]
@@ -287,10 +372,9 @@ def main() -> None:
 
     video_dur = probe_video_duration(video_path)
     effective_max = args.max_sec if args.max_sec is not None else video_dur
-    points = collect_sample_points(storyboard, max_sec=effective_max)
+    points = collect_sample_points(storyboard, max_sec=effective_max, only_targets=args.only_targets)
 
     if args.max_frames and args.max_frames > 0 and len(points) > args.max_frames:
-        # 优先保留首帧、尾帧及中间均匀分布的代表帧（兼顾带标注的帧）
         if args.max_frames == 1:
             points = [points[0]]
         else:
@@ -306,12 +390,16 @@ def main() -> None:
         if extract_frame(video_path, ts, out_file, max_side=args.max_side):
             extracted.append({"label": label, "sec": ts, "image": str(out_file)})
 
+    sheets = build_contact_sheets(extracted, out_dir, prefix) if args.contact_sheet else []
+
     print(
         json.dumps(
             {
                 "video": str(video_path),
                 "video_duration_sec": round(video_dur, 2) if video_dur else None,
+                "only_targets": args.only_targets,
                 "frames_count": len(extracted),
+                "contact_sheets": sheets,
                 "frames": extracted,
             },
             ensure_ascii=False,

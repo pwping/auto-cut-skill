@@ -59,12 +59,6 @@ def midi_to_freq(midi: int) -> float:
     return 440.0 * (2.0 ** ((midi - 69) / 12.0))
 
 
-def add_stereo(buf_l: List[float], buf_r: List[float], start_idx: int, sample_l: float, sample_r: float) -> None:
-    if 0 <= start_idx < len(buf_l):
-        buf_l[start_idx] += sample_l
-        buf_r[start_idx] += sample_r
-
-
 def synth_kick(
     buf_l: List[float],
     buf_r: List[float],

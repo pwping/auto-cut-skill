@@ -29,50 +29,112 @@
 
 ## 3. 四大核心动态场景写法（拒绝静态 PPT）
 
-### 3.1 视频素材真实播放 + 精准时间对齐 + 局部推近
-用户提供了操作录屏或视频素材时，**严禁截成静图**！必须用 `<OffthreadVideo>` 真实播放，并用独立 `<Sequence>` 包裹以确保 `startFrom` 帧号准确：
+### 3.1 视频/图片素材零偏差坐标系（`MediaStage` + `MediaAnchor` / `MediaHighlight`）
+用户提供了操作录屏或图片素材时，**严禁截成静图**（视频必须用 `<OffthreadVideo>` 真实播放，并用独立 `<Sequence>` 包裹保证 `startFrom` 帧号准确）。
+
+> **最常见的定位漂移根因（必须杜绝）**：
+> 1. 直接给 `<OffthreadVideo>` 设置 `objectFit: 'contain'` 或 `'cover'`，再把标注挂在外层容器的 `left: x%; top: y%` 上——黑边留白或裁切会导致坐标系线性偏移；
+> 2. 把 `transform: scale(...)` 写在 `<OffthreadVideo>` 自身上，却把标注挂在外层容器——镜头一放大，落点立刻飞走；
+> 3. 动效组件自身有宽高，直接 `left: x%; top: y%` 而没居中锚定——导致中心点偏移到左上角。
+
+**标准零偏差写法（复用 `templates/remotion-starter/src/components/MediaHighlight.tsx` 中的 `MediaStage`、`MediaAnchor`、`MediaHighlight`）**：
+- `MediaStage` 仅负责**纯几何坐标对齐**（不预设任何动效形态）：内部舞台盒严格锁定为原素材真实像素比例 `mediaWidth / mediaHeight`，视频/图片在内部用 `objectFit: 'fill'` 铺满（0 变形、0 黑边），推近缩放施加在舞台盒本身；
+- 所有点位/区域标注作为 `MediaStage` 的子元素放入 `<MediaAnchor x={...} y={...}>` 或 `<MediaHighlight x={...} y={...} w={...} h={...}>`，无论外框是手机壳还是桌面窗、无论 `contain` 还是 `cover`、无论怎么放大，原图坐标 `(x%, y%)` 与渲染落点误差恒为 **0 像素**。
 
 ```tsx
 import { OffthreadVideo, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { MediaStage, MediaAnchor } from './components/MediaHighlight';
 
 export const ActiveVideoClip: React.FC<{
   src: string;
+  mediaWidth: number;
+  mediaHeight: number;
+  containerWidth?: number;
+  containerHeight?: number;
   startFromSec?: number;
   playbackRate?: number;
-  focusX?: number; // 0-100 推近焦点百分比
+  focusX?: number;
   focusY?: number;
-  zoom?: number;   // 例如 1.0 -> 1.45 平滑推近
+  zoom?: number;
   muted?: boolean;
-}> = ({ src, startFromSec = 0, playbackRate = 1, focusX = 50, focusY = 50, zoom = 1.0, muted = true }) => {
+  children?: React.ReactNode; // 在此传入任意 <MediaAnchor> / <MediaHighlight>
+}> = ({
+  src,
+  mediaWidth,
+  mediaHeight,
+  containerWidth,
+  containerHeight,
+  startFromSec = 0,
+  playbackRate = 1,
+  focusX = 50,
+  focusY = 50,
+  zoom = 1.0,
+  muted = true,
+  children,
+}) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const p = spring({ frame, fps, config: { damping: 18, stiffness: 120 } });
   const scale = zoom > 1 ? interpolate(p, [0, 1], [1.0, zoom]) : 1;
 
   return (
-    <div style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative' }}>
+    <MediaStage
+      mediaWidth={mediaWidth}
+      mediaHeight={mediaHeight}
+      containerWidth={containerWidth}
+      containerHeight={containerHeight}
+      zoom={scale}
+      focusX={focusX}
+      focusY={focusY}
+    >
       <OffthreadVideo
         src={src}
         startFrom={Math.round(startFromSec * fps)}
         playbackRate={playbackRate}
         muted={muted}
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          transformOrigin: `${focusX}% ${focusY}%`,
-          transform: `scale(${scale})`,
-        }}
+        style={{ width: '100%', height: '100%', objectFit: 'fill' }}
       />
-    </div>
+      {children}
+    </MediaStage>
   );
 };
 ```
 
-### 3.2 操作点击动效（光标滑入 + 点击波纹 + 精准卡口播）
-遇到操作录屏，在口播说到某个点击动作的精确词级时刻（读 `口播字幕词级.json`），在**与视频同一个缩放容器内**叠加点击动效（光标 + 扩散波纹 + 轻高亮圈），让观众一眼看清点在哪里：
-- 坐标定位：用 `python scripts/locate_frames.py --input <视频> --times <秒数>` 抽关键帧，再用 `read_file` 亲眼读出点击目标的百分比坐标 `{x, y}`。
-- 动效组合：点击前 0.3s 光标滑入目标 → 点击瞬间触发圆环波纹扩散（`scale: 0.4 -> 1.8, opacity: 1 -> 0`）+ 短促高亮提示 + 同步 `click` 音效 → 页面切换时标注同步消失，零残留。
+### 3.2 精准定位五步闭环（渲染前 100% 抓错，严禁凭空盲猜）
+凡是文案中说到的操作或语义分析出的界面元素，只要在素材图片或素材视频中出现，**必须按以下五步完成定位**（动效样式按本片需求自由设计，但坐标与时间必须 100% 精确）：
+
+1. **语义对齐与找准稳定帧（时间先于空间）**：
+   - 从 `口播字幕词级.json` 读出说到该操作的精确时刻 `atSec`；
+   - 对视频素材，先用时间轴扫描找到目标按钮**完全静止可见**的素材时刻 `mediaSec`（绝不在页面滑动转场、白屏加载、或已经切走的画面上打点）：
+     ```bash
+     python scripts/locate_frames.py --input <录屏.mp4> --scan-start 0 --scan-end 12 --scan-step 0.5 --out-dir .locate-grid
+     ```
+   - 通过调整该分镜的 `videoStartSec` / `playbackRate`（或拆分短分镜），确保公式严丝合缝：
+     `mediaSec = videoStartSec + (atSec - sceneStartSec) * playbackRate`
+2. **高精度网格测量（5% 细分网格 + 2% 局部放大精读）**：
+   - 对图片或视频的精确 `mediaSec` 抽带 5% 细分标尺的高清网格图（同时记下返回的 `source_size: [mediaWidth, mediaHeight]` 写入 `storyboard.json`）：
+     ```bash
+     python scripts/locate_frames.py --input <素材> --times <mediaSec> --out-dir .locate-grid
+     ```
+   - 遇到小按钮、小复选框、表单输入行或密集键盘/列表时，**必须加 `--crop x,y,w,h` 做局部放大精读**（2% 步进原图绝对坐标，误差 ≤ ±0.5%）：
+     ```bash
+     python scripts/locate_frames.py --input <素材> --times <mediaSec> --crop 10,65,80,30 --out-dir .locate-grid
+     ```
+3. **渲染前硬校验（统一数据驱动，严禁 TSX 硬编码绕过校验）**：
+   - 所有定位坐标必须统一写入 `storyboard.json` 并由 Remotion 组件直接读取，**严禁在 `.tsx` 中手写未经核验的硬编码坐标**；
+   - 使用 `<MediaStage>` 时务必传入外框精确像素 `containerWidth`、`containerHeight` 与原素材显示尺寸 `mediaWidth`、`mediaHeight`（`locate_frames.py` 与 `validate_storyboard.py` 已自动处理手机录屏 `rotation` 和图片 `EXIF` 旋转）；
+   - 若视频中目标元素正在滑动或停留 `< 0.8s`，先通过拆分 `<Sequence>` 或短暂定格/降速让目标稳定呈现，确保定格帧与 `mediaSec` 为同一帧。
+   ```bash
+   python scripts/validate_storyboard.py --storyboard storyboard.json
+   ```
+4. **渲染前十字准星回绘核验（最关键的零成本抓错关卡）**：
+   - 批量回绘全片所有 `clicks` / `highlights` 到原素材精确 `mediaSec` 帧上（单帧微调也可用 `--mark x,y --mark-label "..."` 秒级核验）：
+     ```bash
+     python scripts/locate_frames.py --verify-storyboard storyboard.json --out-dir .locate-verify
+     ```
+   - 用 `read_file` 亲眼核验 `verify_sheet_*.jpg`（看不清的细节再读单张图）：**红点十字准星必须正中目标按钮/输入框/文字中心，且当前帧确实是目标页面**。哪怕有一处偏了或处于转场中间，立即修正坐标或 `videoStartSec` 并重跑核验，直到 100% 精准才允许启动 Remotion 渲染！
+5. **渲染后成片触发帧复检**：
+   - 渲染完毕后，运行 `python scripts/check_render_frames.py --video <成片> --storyboard storyboard.json --only-targets --contact-sheet`，用 `read_file` 确认最终成片中每一个定位点都分毫不差。
 
 ### 3.3 人物头像平滑动态编排（单路视频源）
 - 全片**只挂载唯一一路口播人物视频源**，严禁叠第二路造成重影、闪帧或双音轨。

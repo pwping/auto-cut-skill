@@ -79,7 +79,7 @@ export const SpeakerPiP: React.FC<{
           transform: `scale(${config.zoom ?? 1.12})`,
         }}
       />
-      {config.showLiveBadge !== false && config.shape !== 'circle' && (
+      {config.showLiveBadge === true && config.shape !== 'circle' && (
         <div
           style={{
             position: 'absolute',

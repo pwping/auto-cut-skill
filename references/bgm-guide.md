@@ -62,18 +62,18 @@
 
 ---
 
-## 3. 合成并接入第 3 步 15 秒预览页
+## 3. 合成并接入第 3 步 20 秒预览页
 
 ```bash
 # 1. 现场合成定制卡点 BGM（5 秒内产出无缝循环 MP3 + .beats.json 节拍表）
 python scripts/generate_bgm.py bgm_score_1.json --out bgm_ai_1.mp3
 
-# 2. 通过 --ai-bgm 接入 15 秒预览页，与默认 3 首内置 BGM 及「不配 BGM」同屏试听混音
+# 2. 通过 --ai-bgm 接入 20 秒预览页，与默认 3 首内置 BGM 及「不配 BGM」同屏试听混音
 python scripts/build_preview_html.py \
   --styles-json preview_styles.json \
   --subtitle-styles-json preview_subtitles.json \
   --srt 口播字幕文件.srt \
   --ai-bgm "<定制曲名>=bgm_ai_1.mp3" \
-  --duration 15 \
+  --duration 20 \
   --output 风格与字幕预览.html
 ```

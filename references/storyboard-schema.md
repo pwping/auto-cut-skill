@@ -77,13 +77,15 @@
       "endSec": 14.5,
       "visualType": "screen-video",
       "mediaPath": "1.操作录屏.mp4",
+      "mediaWidth": 1179,
+      "mediaHeight": 2556,
       "videoStartSec": 0.0,
       "videoEndSec": 9.5,
       "playbackRate": 1.0,
       "zoom": { "focusX": 52, "focusY": 68, "scale": 1.35 },
       "clicks": [
-        { "atSec": 6.4, "x": 52, "y": 68, "label": "点击这里开通" },
-        { "atSec": 10.2, "x": 50, "y": 82, "label": "确认提交" }
+        { "atSec": 6.4, "mediaSec": 1.4, "x": 52.0, "y": 68.5, "targetText": "点击开通", "label": "点击这里开通" },
+        { "atSec": 10.2, "mediaSec": 5.2, "x": 50.0, "y": 82.0, "targetText": "确认提交", "label": "确认提交" }
       ]
     }
   ]

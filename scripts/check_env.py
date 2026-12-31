@@ -58,6 +58,7 @@ def main() -> None:
 
     has_faster_whisper = importlib.util.find_spec("faster_whisper") is not None
     has_openai_whisper = importlib.util.find_spec("whisper") is not None
+    has_pillow = importlib.util.find_spec("PIL") is not None
     whisper_cli = shutil.which("whisper")
 
     result: Dict[str, Any] = {
@@ -81,6 +82,12 @@ def main() -> None:
             "node_path": node_path,
             "node_version": run_version([node_path, "-v"]) if node_path else None,
             "npm_version": run_version([npm_path, "-v"]) if npm_path else None,
+        },
+        "pillow": {
+            "installed": has_pillow,
+            "recommended": True,
+            "install_cmd": "pip install pillow",
+            "note": "用于高精度 5%/2% 定位网格、局部放大与渲染前十字准星回绘核验。",
         },
     }
 

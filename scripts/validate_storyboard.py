@@ -5,18 +5,25 @@
 1. 基础画幅与帧率校验（width / height / fps 合法性）
 2. userOverrides 落位校验（用户在提示词中指定的画幅/PiP 覆盖项是否真正生效写入顶层配置）
 3. 场景时间轴合法性校验（endSec > startSec、禁止场景重叠、告警时间空洞）
-4. 画面本体标注校验（克制按需原则）：不强制所有素材场景都必须标注；仅当场景显式标记 "highlightRequired": true
-   且 highlights 为空时才阻断报错（无需标注的场景直接放行）
-5. 同一场景内所有 highlights 必须严格互斥且落在所属场景时间区间内；全片标注样式必须全局统一
-6. 严禁多场景视频全部使用单一全屏版式（full / full-speaker）
-7. 本地引用素材存在性校验（voiceoverVideo、subtitleSrt、mediaPath、bgm.path、icons[].iconPath，可用 --skip-file-check 跳过）
+4. 画面定位与点击校验（clicks & highlights）：
+   - clicks 的 atSec 必须落在所属场景时间区间内，x/y 必须为有效 0-100 百分比坐标；
+   - 绑定视频素材时，通过 ffprobe 自动换算 mediaSec = videoStartSec + (atSec - startSec) * playbackRate，
+     强校验 mediaSec 不越界，且显式 mediaSec 与换算值偏差不得超过 0.25s（防止画面未切到或已切走就提前/延后触发点击）；
+   - 带定位的场景建议声明与原素材一致的 mediaWidth / mediaHeight，确保 MediaStage 0 偏差坐标系对齐；
+   - 同一场景内所有 highlights 严格互斥且落在所属场景时间区间内；全片标注样式全局统一。
+5. 严禁多场景视频全部使用单一全屏版式（full / full-speaker）
+6. 本地引用素材存在性校验（voiceoverVideo、subtitleSrt、mediaPath、bgm.path、icons[].iconPath，可用 --skip-file-check 跳过）
 """
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
+
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
 def resolve_asset(base_dir: Path, raw_path: str) -> Path:
@@ -24,11 +31,75 @@ def resolve_asset(base_dir: Path, raw_path: str) -> Path:
     return p if p.is_absolute() else (base_dir / p).resolve()
 
 
+def probe_media_meta(media_path: Path) -> Tuple[Optional[float], Optional[int], Optional[int]]:
+    """探测素材 (duration_sec, display_width, display_height)。自动处理图片 EXIF 旋转与视频 rotation 旋转元数据。"""
+    is_img = media_path.suffix.lower() in IMAGE_EXTS
+    if is_img:
+        try:
+            from PIL import Image, ImageOps
+
+            with Image.open(media_path) as im:
+                im = ImageOps.exif_transpose(im)
+                return None, im.width, im.height
+        except Exception:
+            pass
+    try:
+        proc = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "format=duration:stream=width,height:stream_tags=rotate:stream_side_data=rotation",
+                "-of",
+                "json",
+                str(media_path),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
+        info = json.loads(proc.stdout)
+        dur_raw = info.get("format", {}).get("duration")
+        duration = None if is_img else (float(dur_raw) if dur_raw not in (None, "N/A", "") else None)
+        streams = info.get("streams", [])
+        if streams:
+            st = streams[0]
+            w = int(st.get("width")) if st.get("width") else None
+            h = int(st.get("height")) if st.get("height") else None
+            rot = 0.0
+            tags = st.get("tags") or {}
+            if tags.get("rotate") is not None:
+                try:
+                    rot = float(tags["rotate"])
+                except Exception:
+                    pass
+            for sd in st.get("side_data_list") or []:
+                if sd.get("rotation") is not None:
+                    try:
+                        rot = float(sd["rotation"])
+                    except Exception:
+                        pass
+            if w and h and int(round(abs(rot))) % 180 == 90:
+                w, h = h, w
+            return duration, w, h
+        return duration, None, None
+    except Exception:
+        return None, None, None
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="渲染前强校验 storyboard.json（画幅/覆盖项/防漏标/防框体重叠/素材存在性）")
+    parser = argparse.ArgumentParser(
+        description="渲染前强校验 storyboard.json（画幅/覆盖项/点击与标注时间空间精准映射/素材存在性）"
+    )
     parser.add_argument("--storyboard", default="storyboard.json", help="分镜 JSON 路径")
     parser.add_argument("--skip-file-check", action="store_true", help="跳过本地素材文件存在性检查（仅用于草稿阶段）")
     args = parser.parse_args()
@@ -39,10 +110,11 @@ def main() -> None:
         sys.exit(1)
 
     base_dir = path.parent
-    data: Dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    data: Dict[str, Any] = json.loads(path.read_text(encoding="utf-8-sig"))
     scenes = data.get("scenes", [])
     errors: List[str] = []
     warnings: List[str] = []
+    media_cache: Dict[str, Tuple[Optional[float], Optional[int], Optional[int]]] = {}
 
     # 1. 画幅与帧率合法性校验
     width = data.get("width")
@@ -95,11 +167,12 @@ def main() -> None:
     # 4. 逐场景校验
     layouts = set()
     used_styles = set()
+    total_clicks = 0
+    total_highlights = 0
     prev_scene_end = 0.0
 
     for s_idx, sc in enumerate(scenes):
         sid = sc.get("id", f"scene-{s_idx+1:02d}")
-        vtype = str(sc.get("visualType", "")).lower()
         layout = str(sc.get("layout", "")).lower()
         if layout:
             layouts.add(layout)
@@ -122,25 +195,102 @@ def main() -> None:
                     )
             prev_scene_end = max(prev_scene_end, sc_end_f)
 
-        # 素材与图标存在性
+        media_path_str = str(sc.get("mediaPath", "") or "").strip()
+        media_dur: Optional[float] = None
+        media_w: Optional[int] = None
+        media_h: Optional[int] = None
+        is_image = False
+
+        # 素材与图标存在性 + 元数据探测
         if not args.skip_file_check:
-            media_path = str(sc.get("mediaPath", "") or "").strip()
-            if media_path and not resolve_asset(base_dir, media_path).exists():
-                errors.append(f"场景 [{sid}] mediaPath 文件不存在：{media_path}")
+            if media_path_str:
+                mp = resolve_asset(base_dir, media_path_str)
+                if not mp.exists():
+                    errors.append(f"场景 [{sid}] mediaPath 文件不存在：{media_path_str}")
+                else:
+                    is_image = mp.suffix.lower() in IMAGE_EXTS
+                    key = str(mp)
+                    if key not in media_cache:
+                        media_cache[key] = probe_media_meta(mp)
+                    media_dur, media_w, media_h = media_cache[key]
             for icon in sc.get("icons", []) or []:
                 ip = str(icon.get("iconPath", "") or "").strip()
                 if ip and not resolve_asset(base_dir, ip).exists():
                     errors.append(f"场景 [{sid}] 图标文件不存在：{ip}")
 
-        # 画面本体标注检查（克制按需原则：仅在文案确需指向具体局部细节并标记 highlightRequired: true 时才强制要求 highlights）
+        vid_start = float(sc.get("videoStartSec", 0.0) or 0.0)
+        rate = float(sc.get("playbackRate", 1.0) or 1.0)
+        if rate <= 0:
+            errors.append(f"场景 [{sid}] playbackRate 必须大于 0，当前为 {rate}。")
+            rate = 1.0
+
+        clicks = sc.get("clicks", []) or []
         highlights = sc.get("highlights", []) or []
+        total_clicks += len(clicks)
+        total_highlights += len(highlights)
+
+        # 若有点击或高亮定位，检查 mediaWidth / mediaHeight 是否声明以供 MediaStage 0 偏差对齐
+        if (clicks or highlights) and media_path_str:
+            mw_decl = sc.get("mediaWidth")
+            mh_decl = sc.get("mediaHeight")
+            if not mw_decl or not mh_decl:
+                hint = f"（真实尺寸为 {media_w}x{media_h}）" if (media_w and media_h) else ""
+                warnings.append(
+                    f"场景 [{sid}] 含定位坐标但未声明 mediaWidth/mediaHeight{hint}，请写入并配合 <MediaStage> 使用以杜绝坐标偏移。"
+                )
+            elif media_w and media_h and (int(mw_decl) != media_w or int(mh_decl) != media_h):
+                errors.append(
+                    f"场景 [{sid}] 声明的 mediaWidth/mediaHeight ({mw_decl}x{mh_decl}) 与原素材真实分辨率 ({media_w}x{media_h}) 不一致！"
+                )
+
+        # 画面本体标注检查（克制按需原则）
         highlight_required = sc.get("highlightRequired") is True
-        if highlight_required and not highlights:
+        if highlight_required and not highlights and not clicks:
             errors.append(
-                f"场景 [{sid}] 标记了 highlightRequired=true，但 highlights 为空！"
-                "请先运行 scripts/locate_frames.py 定位目标局部坐标并添加精准标注。"
+                f"场景 [{sid}] 标记了 highlightRequired=true，但 clicks 与 highlights 均为空！"
+                "请先运行 scripts/locate_frames.py 定位目标坐标并添加精准定位。"
             )
 
+        # 4.1 逐条校验 clicks（模拟点击/指向精准定位）
+        for c_idx, ck in enumerate(clicks, start=1):
+            at_sec = ck.get("atSec")
+            if not isinstance(at_sec, (int, float)):
+                errors.append(f"场景 [{sid}] click #{c_idx} 缺少有效数值 atSec。")
+                continue
+            at_sec_f = float(at_sec)
+            if sc_end_f > sc_start_f and (at_sec_f < sc_start_f - 0.05 or at_sec_f > sc_end_f + 0.05):
+                errors.append(
+                    f"场景 [{sid}] click #{c_idx} (atSec={at_sec_f}) 超出所属场景时间范围 ({sc_start_f}~{sc_end_f}s)！"
+                )
+
+            for k in ("x", "y"):
+                val = ck.get(k)
+                if not isinstance(val, (int, float)) or val < 0 or val > 100:
+                    errors.append(f"场景 [{sid}] click #{c_idx} 缺少有效百分比坐标 {k} (0-100)。")
+
+            if ck.get("w") is not None or ck.get("h") is not None:
+                for k in ("w", "h"):
+                    val = ck.get(k)
+                    if not isinstance(val, (int, float)) or val <= 0 or val > 100:
+                        errors.append(f"场景 [{sid}] click #{c_idx} 的 {k} 必须为 (0, 100] 百分比。")
+
+            # 视频时间轴映射校验
+            if media_path_str and not is_image and media_dur is not None:
+                computed_m_sec = round(vid_start + (at_sec_f - sc_start_f) * rate, 3)
+                if computed_m_sec < -0.05 or computed_m_sec > media_dur + 0.05:
+                    errors.append(
+                        f"场景 [{sid}] click #{c_idx} (atSec={at_sec_f}) 映射到素材时间 mediaSec={computed_m_sec}s，"
+                        f"超出视频时长 {media_dur:.2f}s！"
+                    )
+                if ck.get("mediaSec") is not None:
+                    explicit_m_sec = float(ck["mediaSec"])
+                    if abs(explicit_m_sec - computed_m_sec) > 0.25:
+                        errors.append(
+                            f"场景 [{sid}] click #{c_idx} 显式 mediaSec={explicit_m_sec:.2f}s 与场景播放换算值 "
+                            f"{computed_m_sec:.2f}s 偏差超过 0.25s！请调整 videoStartSec/playbackRate 或 atSec 使音画严丝合缝。"
+                        )
+
+        # 4.2 逐条校验 highlights
         prev_hl_end = -1.0
         for idx, hl in enumerate(highlights):
             s = float(hl.get("startSec", -1))
@@ -172,13 +322,28 @@ def main() -> None:
                 if not isinstance(val, (int, float)) or val < 0 or val > 100:
                     errors.append(f"场景 [{sid}] highlight #{idx+1} 缺少有效百分比坐标 box.{k} (0-100)。")
 
+            if media_path_str and not is_image and media_dur is not None and e > s:
+                mid = (s + e) / 2.0
+                computed_m_sec = round(vid_start + (mid - sc_start_f) * rate, 3)
+                if computed_m_sec < -0.05 or computed_m_sec > media_dur + 0.05:
+                    errors.append(
+                        f"场景 [{sid}] highlight #{idx+1} 中点映射到素材时间 mediaSec={computed_m_sec}s，超出视频时长 {media_dur:.2f}s！"
+                    )
+                if hl.get("mediaSec") is not None:
+                    explicit_m_sec = float(hl["mediaSec"])
+                    if abs(explicit_m_sec - computed_m_sec) > 0.25:
+                        errors.append(
+                            f"场景 [{sid}] highlight #{idx+1} 显式 mediaSec={explicit_m_sec:.2f}s 与换算值 "
+                            f"{computed_m_sec:.2f}s 偏差超过 0.25s！"
+                        )
+
     if len(used_styles) > 1:
         errors.append(
             f"全片混用了多种画面标注样式 {sorted(used_styles)}！整支视频必须全局统一只使用同一种标注样式。"
         )
 
     if len(scenes) >= 3 and layouts and layouts.issubset({"full", "full-speaker"}):
-        errors.append(f"所有场景全部为全屏单一版式 {sorted(layouts)}，违反多版式窗口化原则。")
+        warnings.append(f"所有场景全部为全屏单一版式 {sorted(layouts)}，建议按内容节奏适当增加构图变化（纯访谈/全屏展示类可忽略）。")
 
     ok = len(errors) == 0
     print(
@@ -186,6 +351,8 @@ def main() -> None:
             {
                 "ok": ok,
                 "scenes_checked": len(scenes),
+                "clicks_checked": total_clicks,
+                "highlights_checked": total_highlights,
                 "layouts": sorted(layouts),
                 "highlight_styles": sorted(used_styles),
                 "errors": errors,
