@@ -14,7 +14,7 @@
   - **`click`**（`click` / `soft_click` / `press` / `release` / `double_click`）：一切干脆的物理触发、卡片弹出、元素落位、图标出现与轻碰（**不限于鼠标点击**）；
   - **`type`**（`typing` / `key` / `enter` / `backspace`）：逐字打字机标题、代码输入、回车与退格节奏。
 - **高频中和层（偏高音、清脆颗粒感，克制点睛，切忌堆砌）**：
-  - **`select`**（`select` / `hover` / `toggle_on` / `toggle_off` / `drag_select`）：用于中和基底层的低频厚重感，只在**真正的状态确认、标注框焦点锁定、开关切换或高潮定格帧**少量提亮；
+  - **`select`**（`select` / `hover` / `toggle_on` / `toggle_off` / `drag_select`）：用于中和基底层的低频厚重感，只在**真正的状态确认、局部焦点锁定、开关切换或高潮定格帧**少量提亮；
   - 常规口播视频中，`select` 占比控制在总动作的 **≤ 25%–30%**，避免连续 `>= 3` 个主动作都用 `select`。
 
 ---
@@ -37,7 +37,7 @@
 - **`peak_at_sec`（波峰对齐）**：
   - 切镜转场用 `match_cut`（把 `at_sec` 设为切镜秒数，波峰自动对准切镜帧）；
   - 推近/滑入同时给 `at_sec` 与 `peak_at_sec`，引擎自动重塑曲线实现起点与最快帧双锁定；
-  - 画面标注框定格用 `select` + `peak_at_sec`，让清脆确认声精准卡在框体锁定瞬间。
+  - 画面局部视觉引导定格用 `select` + `peak_at_sec`，让清脆确认声精准卡在焦点锁定瞬间。
 - **立体声像（`direction` / `pan`）**：
   - 元素从左往右划入填 `"direction": "ltr"`，从右往左填 `"rtl"`；
   - 离散弹卡可按画面 X 坐标轻微摆位（建议 `-0.45` 到 `+0.45`，既立体又不偏耳）。
@@ -65,7 +65,7 @@
     { "action": "click", "at_sec": 0.08, "pan": -0.2, "gain": 0.85, "note": "开场主标题落位" },
     { "action": "soft_click", "at_sec": 0.35, "pan": 0.25, "gain": 0.72, "note": "副卡片弹入" },
     { "action": "match_cut", "at_sec": 4.14, "duration_sec": 0.36, "easing": "cubic-bezier(0.22, 1, 0.36, 1)", "direction": "ltr", "gain": 0.9, "note": "切入实证截图" },
-    { "action": "select", "peak_at_sec": 4.35, "pan": 0.0, "gain": 0.78, "note": "画面标注框 1 锁定" },
+    { "action": "select", "peak_at_sec": 4.35, "pan": 0.0, "gain": 0.78, "note": "画面重点焦点锁定" },
     { "action": "typing", "at_sec": 5.20, "duration_sec": 0.85, "text": "AI Pro", "gain": 0.65, "note": "标签打字出现" }
   ]
 }

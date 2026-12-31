@@ -10,7 +10,7 @@
    - 绑定视频素材时，通过 ffprobe 自动换算 mediaSec = videoStartSec + (atSec - startSec) * playbackRate，
      强校验 mediaSec 不越界，且显式 mediaSec 与换算值偏差不得超过 0.25s（防止画面未切到或已切走就提前/延后触发点击）；
    - 带定位的场景建议声明与原素材一致的 mediaWidth / mediaHeight，确保 MediaStage 0 偏差坐标系对齐；
-   - 同一场景内所有 highlights 严格互斥且落在所属场景时间区间内；全片标注样式全局统一。
+   - 同一场景内同类定位目标严格互斥且落在所属场景时间区间内；允许全片按语义层次自由搭配不同视觉引导形态。
 5. 严禁多场景视频全部使用单一全屏版式（full / full-speaker）
 6. 本地引用素材存在性校验（voiceoverVideo、subtitleSrt、mediaPath、bgm.path、icons[].iconPath，可用 --skip-file-check 跳过）
 """
@@ -258,7 +258,8 @@ def main() -> None:
                 "请先运行 scripts/locate_frames.py 定位目标坐标并添加精准定位。"
             )
 
-        # 4.1 逐条校验 clicks（模拟点击/指向精准定位）
+        # 4.1 逐条校验 clicks（操作事件精准定位 + 严格互斥退场）
+        click_windows: List[Tuple[int, float, Optional[float]]] = []
         for c_idx, ck in enumerate(clicks, start=1):
             at_sec = ck.get("atSec")
             if not isinstance(at_sec, (int, float)):
@@ -269,6 +270,30 @@ def main() -> None:
                 errors.append(
                     f"场景 [{sid}] click #{c_idx} (atSec={at_sec_f}) 超出所属场景时间范围 ({sc_start_f}~{sc_end_f}s)！"
                 )
+
+            explicit_end: Optional[float] = None
+            if ck.get("endSec") is not None:
+                if not isinstance(ck.get("endSec"), (int, float)) or float(ck["endSec"]) <= at_sec_f:
+                    errors.append(f"场景 [{sid}] click #{c_idx} 的 endSec 必须大于 atSec。")
+                else:
+                    explicit_end = float(ck["endSec"])
+            elif ck.get("durationSec") is not None:
+                if not isinstance(ck.get("durationSec"), (int, float)) or float(ck["durationSec"]) <= 0:
+                    errors.append(f"场景 [{sid}] click #{c_idx} 的 durationSec 必须大于 0。")
+                else:
+                    explicit_end = at_sec_f + float(ck["durationSec"])
+
+            if explicit_end is not None:
+                dur = explicit_end - at_sec_f
+                if dur > 1.8:
+                    warnings.append(
+                        f"场景 [{sid}] click #{c_idx} 停留时长 {dur:.2f}s 偏长（建议 0.6~1.2s），注意及时退场避免拖沓。"
+                    )
+                if sc_end_f > sc_start_f and explicit_end > sc_end_f + 0.05:
+                    errors.append(
+                        f"场景 [{sid}] click #{c_idx} 结束时刻 ({explicit_end:.2f}s) 超出所属场景结束时间 ({sc_end_f:.2f}s)，画面切换时必须同步退场！"
+                    )
+            click_windows.append((c_idx, at_sec_f, explicit_end))
 
             for k in ("x", "y"):
                 val = ck.get(k)
@@ -296,6 +321,22 @@ def main() -> None:
                             f"场景 [{sid}] click #{c_idx} 显式 mediaSec={explicit_m_sec:.2f}s 与场景播放换算值 "
                             f"{computed_m_sec:.2f}s 偏差超过 0.25s！请调整 videoStartSec/playbackRate 或 atSec 使音画严丝合缝。"
                         )
+
+        # 校验同一场景内相邻 clicks 严格互斥（上一个必须彻底退场后下一个才出现）
+        click_windows.sort(key=lambda item: item[1])
+        for i in range(len(click_windows) - 1):
+            c_idx, s1, e1 = click_windows[i]
+            n_idx, s2, _ = click_windows[i + 1]
+            if e1 is not None and e1 > s2 - 0.02:
+                errors.append(
+                    f"场景 [{sid}] click #{c_idx} 退场时刻 ({e1:.2f}s) 晚于 click #{n_idx} 触发时刻 ({s2:.2f}s)，"
+                    "导致新旧点击动效同屏重叠残留！请缩短前一次停留时长或用 resolveExclusiveWindow 硬截断。"
+                )
+            elif e1 is None and (s2 - s1) < 1.0:
+                warnings.append(
+                    f"场景 [{sid}] click #{c_idx} ({s1:.2f}s) 与 click #{n_idx} ({s2:.2f}s) 间隔仅 {s2 - s1:.2f}s，"
+                    "请显式设置 endSec/durationSec 并在 Remotion 中用 resolveExclusiveWindow 确保前一个彻底退场。"
+                )
 
         # 4.2 逐条校验 highlights
         prev_hl_end = -1.0
@@ -344,10 +385,25 @@ def main() -> None:
                             f"{computed_m_sec:.2f}s 偏差超过 0.25s！"
                         )
 
-    if len(used_styles) > 1:
-        errors.append(
-            f"全片混用了多种画面标注样式 {sorted(used_styles)}！整支视频必须全局统一只使用同一种标注样式。"
-        )
+        # 4.3 跨类型时间交叉仅作温和提醒（不硬拦截合理的多层次动效叠加）
+        all_overlays: List[Tuple[str, float, float]] = []
+        for c_idx, s1, e1 in click_windows:
+            if e1 is not None:
+                all_overlays.append((f"click #{c_idx}", s1, e1))
+        for h_idx, hl in enumerate(highlights, start=1):
+            hs = float(hl.get("startSec", -1))
+            he = float(hl.get("endSec", -1))
+            if he > hs >= 0:
+                all_overlays.append((f"highlight #{h_idx}", hs, he))
+        all_overlays.sort(key=lambda item: item[1])
+        for i in range(len(all_overlays) - 1):
+            name1, _, end1 = all_overlays[i]
+            name2, start2, _ = all_overlays[i + 1]
+            if name1.split()[0] != name2.split()[0] and end1 > start2 - 0.02:
+                warnings.append(
+                    f"场景 [{sid}] {name1} 退场时刻 ({end1:.2f}s) 与 {name2} 入场时刻 ({start2:.2f}s) 存在时间交叉，"
+                    "请确认两者位于不同视觉层次且不会互相遮挡打架。"
+                )
 
     if len(scenes) >= 3 and layouts and layouts.issubset({"full", "full-speaker"}):
         warnings.append(f"所有场景全部为全屏单一版式 {sorted(layouts)}，建议按内容节奏适当增加构图变化（纯访谈/全屏展示类可忽略）。")

@@ -84,8 +84,11 @@
       "playbackRate": 1.0,
       "zoom": { "focusX": 52, "focusY": 68, "scale": 1.35 },
       "clicks": [
-        { "atSec": 6.4, "mediaSec": 1.4, "x": 52.0, "y": 68.5, "targetText": "点击开通", "label": "点击这里开通" },
-        { "atSec": 10.2, "mediaSec": 5.2, "x": 50.0, "y": 82.0, "targetText": "确认提交", "label": "确认提交" }
+        { "atSec": 6.4, "durationSec": 0.9, "mediaSec": 1.4, "x": 52.0, "y": 68.5, "targetText": "操作按钮A", "label": "执行操作A" },
+        { "atSec": 10.2, "durationSec": 0.9, "mediaSec": 5.2, "x": 50.0, "y": 82.0, "targetText": "确认按钮B", "label": "确认操作B" }
+      ],
+      "highlights": [
+        { "startSec": 7.6, "endSec": 9.8, "mediaSec": 2.6, "style": "custom-focus", "targetText": "关键字段/数值区", "label": "重点关注内容", "box": { "x": 20.0, "y": 38.0, "w": 60.0, "h": 10.0 } }
       ]
     }
   ]

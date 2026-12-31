@@ -21,6 +21,49 @@ export function secToFrameRange(
 }
 
 /**
+ * 通用动效生命周期互斥裁剪工具（适用于所有局部提示、标注、浮层及先后交替动效，零残留、防叠压）：
+ * 给定当前动效的触发时刻 atSec、下一个同类/同区动效的触发时刻 nextAtSec（若有）、
+ * 期望停留时长 preferredDurationSec 以及所属场景结束时刻 sceneEndSec，
+ * 自动将当前动效的结束时刻硬截断在 nextAtSec - gapSec 与 sceneEndSec 之前，
+ * 确保任意前后动效绝不同屏叠压残留。
+ */
+export function resolveExclusiveWindow(
+  atSec: number,
+  nextAtSec: number | undefined,
+  preferredDurationSec: number,
+  sceneEndSec: number,
+  gapSec: number = 0.08
+): { startSec: number; endSec: number; durationSec: number } {
+  const maxByScene = Math.max(atSec + 0.1, sceneEndSec);
+  const maxByNext =
+    nextAtSec !== undefined && nextAtSec > atSec
+      ? Math.max(atSec + 0.1, nextAtSec - Math.max(0, gapSec))
+      : maxByScene;
+  const endSec = Math.min(atSec + Math.max(0.15, preferredDurationSec), maxByScene, maxByNext);
+  return {
+    startSec: atSec,
+    endSec,
+    durationSec: Math.max(0.1, endSec - atSec),
+  };
+}
+
+/**
+ * 词级口播节奏驱动工具：
+ * 给定当前播放秒数 currentSec 与一组视觉要素各自的词级触发秒数 cueStartSecs（升序），
+ * 返回当前已触发的最新要素索引（-1 表示尚未到第一个要素）。
+ * 既可用于“说到谁、谁再出场”，也可用于“先整体铺出结构，说到谁、谁再动态高亮”。
+ */
+export function getActiveCueIndex(currentSec: number, cueStartSecs: number[]): number {
+  let active = -1;
+  for (let i = 0; i < cueStartSecs.length; i++) {
+    if (currentSec >= cueStartSecs[i]) {
+      active = i;
+    }
+  }
+  return active;
+}
+
+/**
  * 判断当前是否处于竖屏布局（高明显大于宽）
  */
 export function isPortraitCanvas(width: number, height: number): boolean {

@@ -24,6 +24,10 @@ export interface PiPConfig {
 export interface ClickTargetItem {
   /** 全片时间轴上的触发时刻（秒，严格对齐口播说到该操作的词级时刻） */
   atSec: number;
+  /** 可选：显式指定该点击提示的退场时刻（秒）；必须严格早于下一次点击的 atSec，杜绝新旧叠压 */
+  endSec?: number;
+  /** 可选：持续时长（秒，建议克制在 0.6~1.2s，且会被下一次点击自动截断） */
+  durationSec?: number;
   /** 可选：显式记录该操作在原视频素材中的精确时刻（秒），用于渲染前校验对齐 */
   mediaSec?: number;
   /** 相对原素材真实画面的精确中心点百分比坐标 (0-100) */
