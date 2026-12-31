@@ -352,6 +352,7 @@ def write_srt(entries: List[Dict[str, Any]], output_path: Path) -> None:
             f"{format_srt_time(item['start'])} --> {format_srt_time(item['end'])}\n"
             f"{item['text']}\n"
         )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text("\n".join(blocks), encoding="utf-8")
 
 
@@ -436,6 +437,7 @@ def main() -> None:
 
     if args.words_json:
         words_path = Path(args.words_json).resolve()
+        words_path.parent.mkdir(parents=True, exist_ok=True)
         words_path.write_text(json.dumps(raw_items, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print(

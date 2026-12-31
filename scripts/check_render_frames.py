@@ -305,9 +305,9 @@ def main() -> None:
         help="多套候选风格同秒网格对比模式：逗号分隔多个样片路径",
     )
     parser.add_argument("--compare-times", default="", help="可选：多风格对比采样秒数，逗号分隔")
-    parser.add_argument("--storyboard", default="storyboard.json", help="分镜 JSON 路径")
+    parser.add_argument("--storyboard", default=".auto-cut-work/storyboard.json", help="分镜 JSON 路径（默认 .auto-cut-work/storyboard.json）")
     parser.add_argument("--prefix", default="", help="输出图片前缀（例如 s1 / final）")
-    parser.add_argument("--out-dir", default=".render-check", help="抽帧输出目录（默认 .render-check）")
+    parser.add_argument("--out-dir", default=".auto-cut-work/render-check", help="抽帧输出目录（默认 .auto-cut-work/render-check）")
     parser.add_argument("--max-side", type=int, default=1280, help="抽帧图最大边长（默认 1280）")
     parser.add_argument("--max-sec", type=float, default=None, help="可选：限制最大抽帧时间秒数")
     parser.add_argument("--max-frames", type=int, default=0, help="可选：最多均匀保留的代表帧数量（默认 0 不限制）")

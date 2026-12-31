@@ -565,8 +565,15 @@ def draw_target_overlay(
 
 
 def resolve_asset(base_dir: Path, raw_path: str) -> Path:
+    """支持相对路径按 storyboard 同级目录 -> 当前工作根目录 -> 上级目录依次解析，适配 .auto-cut-work/ 隔离布局。"""
     p = Path(raw_path)
-    return p if p.is_absolute() else (base_dir / p).resolve()
+    if p.is_absolute():
+        return p
+    for root in (base_dir, Path.cwd(), base_dir.parent):
+        cand = (root / p).resolve()
+        if cand.exists():
+            return cand
+    return (base_dir / p).resolve()
 
 
 def run_verify_storyboard(storyboard_path: Path, out_dir: Path, max_side: int) -> Dict[str, Any]:
@@ -777,7 +784,7 @@ def main() -> None:
         help="配合 --mark 使用的标签文字",
     )
     parser.add_argument("--max-side", type=int, default=1280, help="输出图片最大边长像素（默认 1280）")
-    parser.add_argument("--out-dir", default=".locate-grid", help="输出目录（默认 .locate-grid）")
+    parser.add_argument("--out-dir", default=".auto-cut-work/locate-grid", help="输出目录（默认 .auto-cut-work/locate-grid）")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir).resolve()

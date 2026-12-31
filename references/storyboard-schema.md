@@ -109,4 +109,4 @@ motion-preset/
     └── <组件文件>.tsx
 ```
 
-生成后可运行 `python scripts/validate_motion_preset.py --preset-dir <目录> --node-modules .remotion-work/node_modules` 校验无断链与类型错误。
+生成后可运行 `python scripts/validate_motion_preset.py --preset-dir <目录> --node-modules .auto-cut-work/remotion/node_modules` 校验无断链与类型错误。

@@ -12,10 +12,11 @@ description: >-
 
 将原始口播视频全自动落地为高质感动效成片：**口播精剪 → 字幕提取与校对 → 20 秒精做样片（选字幕/BGM）→ 正式渲染成片**。
 
-> **三条核心原则**：
+> **四条核心原则**：
 > 1. **用户指令最高优先**：用户显式指定的画幅、头像动线、节奏、风格、音频需求永远覆盖默认规则；若当前目录**已有**精剪口播视频和字幕文件，直接跳过前两步进入第 3 步。
 > 2. **用大白话分步透明汇报**：对外不堆砌内部技术名词，每进入一步开头加粗标注 `**【第 X/4 步：...】**`，关键节点（精剪定稿 / 字幕核对 / 20 秒样片确认）等用户拍板再继续（用户要求直出则直接渲染）。
 > 3. **严禁覆盖历史版本**：精剪与成片输出重名时自动递增 `-1`、`-2`，绝不覆盖用户已看过的版本。
+> 4. **根目录零污染（强约束）**：当前素材目录**只允许输出 4 类用户交付物**——`精剪口播-video.mp4`、`口播字幕文件.srt`、`最终成片-video.mp4` 以及用户明确要求沉淀的 `motion-preset*/`。**所有执行过程产生的中间/临时文件**（词级 JSON、切分方案、草稿音频、分镜 `storyboard.json`、预览配置/样片/HTML/选型回传、AI BGM 乐谱与中间音轨、SFX JSON、Remotion 工程、网格与质检抽帧等）**一律统一放进隐藏目录 `.auto-cut-work/`，绝不散落污染用户素材目录！**
 
 ---
 
@@ -29,10 +30,10 @@ description: >-
 
 > 开头加粗：**`【第 1/4 步：口播精剪】`**
 
-1. **词级转写**：`python scripts/extract_srt.py --input <原视频> --output .raw_transcript.srt --words-json .raw_words.json --prompt ""`
-2. **精准剔除**：通读词级时间戳（有口播稿则作对照，无稿直接按语义），剔除长停顿、卡壳语气词、**无停顿紧邻口误**、**同义整句/半句重录（删前留后）**，严禁留残字或吞字，输出 `keep_segments.json`。
-3. **音频草稿复听**：运行 `python scripts/rough_cut.py --input <原视频> --segments keep_segments.json --audio-only`，用 `read_file` 完整听完 `.rough_cut_draft.mp3`，确认无漏剪、无截字、首尾自然。
-4. **渲染精剪版**：`python scripts/rough_cut.py --input <原视频> --segments keep_segments.json`（自动波形吸附防吞字、淡入淡出防爆音、人声音量提亮与按需降噪），输出 `精剪口播-video.mp4`，清理临时草稿后交付试看确认。
+1. **词级转写**：`python scripts/extract_srt.py --input <原视频> --output .auto-cut-work/raw_transcript.srt --words-json .auto-cut-work/raw_words.json --prompt ""`
+2. **精准剔除**：通读词级时间戳（有口播稿则作对照，无稿直接按语义），剔除长停顿、卡壳语气词、**无停顿紧邻口误**、**同义整句/半句重录（删前留后）**，严禁留残字或吞字，输出 `.auto-cut-work/keep_segments.json`。
+3. **音频草稿复听**：运行 `python scripts/rough_cut.py --input <原视频> --segments .auto-cut-work/keep_segments.json --audio-only`，用 `read_file` 完整听完 `.auto-cut-work/rough_cut_draft.mp3`，确认无漏剪、无截字、首尾自然。
+4. **渲染精剪版**：`python scripts/rough_cut.py --input <原视频> --segments .auto-cut-work/keep_segments.json`（自动波形吸附防吞字、淡入淡出防爆音、人声音量提亮与按需降噪），输出 `精剪口播-video.mp4` 到当前目录，交付试看确认。
 
 ---
 
@@ -40,7 +41,7 @@ description: >-
 
 > 开头加粗：**`【第 2/4 步：提取与校对字幕】`**
 
-1. 运行 `python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕文件.srt --words-json 口播字幕词级.json`（默认 Whisper `medium` 词级断句）。
+1. 运行 `python scripts/extract_srt.py --input <定稿精剪视频> --output 口播字幕文件.srt --words-json .auto-cut-work/口播字幕词级.json`（默认 Whisper `medium` 词级断句）。
 2. 通读字幕：繁转简、纠错英文/专有名词与同音错别字后写回文件。
 3. 用 Markdown 表格（`时间段 | 原识别 | 已纠正 | 修改说明`）汇报修改，等待用户确认。
 
@@ -78,22 +79,22 @@ description: >-
 
 ### 生成前 20 秒预览页（保留字幕演示 + BGM 选型）
 
-1. 复制 `templates/remotion-starter/` 到 `.remotion-work/`，结合 `口播字幕词级.json` 与全部素材编写动效工程，同步用 `scripts/sfx/render_sfx.py` 生成贴合动作的轻音效（`sfx_mix.wav`，音量 `0.30~0.42` 不抢人声）。
-2. 仅渲染**前 20 秒的 1 套精做样片**（`hideSubtitle: true`，由预览页实时叠加字幕；例如 `30fps` 用 `--frames=0-599`），确保样片带完整原声。
-3. 原创 **3 款差异化且轻盈精致的字幕样式**写入 `preview_subtitles.json`（竖屏字号克制在 32～36px、优先单行、严禁两行大字套巨型厚重黑药丸；有参考字幕则置顶第 1 位 + 2 款原创），并按需用 `scripts/generate_bgm.py` 合成 1 首定制卡点 BGM，运行：
+1. 复制 `templates/remotion-starter/` 到 `.auto-cut-work/remotion/`，结合 `.auto-cut-work/口播字幕词级.json` 与全部素材编写动效工程与 `.auto-cut-work/storyboard.json`，同步用 `scripts/sfx/render_sfx.py` 生成贴合动作的轻音效（`.auto-cut-work/remotion/public/sfx_mix.wav`，音量 `0.30~0.42` 不抢人声）。
+2. 仅渲染**前 20 秒的 1 套精做样片**到 `.auto-cut-work/preview-style-1.mp4`（`hideSubtitle: true`，由预览页实时叠加字幕；例如 `30fps` 用 `--frames=0-599`），确保样片带完整原声。
+3. 原创 **3 款差异化且轻盈精致的字幕样式**写入 `.auto-cut-work/preview_subtitles.json`（竖屏字号克制在 32～36px、优先单行、严禁两行大字套巨型厚重黑药丸；有参考字幕则置顶第 1 位 + 2 款原创），并按需用 `scripts/generate_bgm.py` 合成 1 首定制卡点 BGM（输出到 `.auto-cut-work/bgm_ai_1.mp3`），运行：
    ```bash
    python scripts/build_preview_html.py \
-     --styles-json preview_styles.json \
-     --subtitle-styles-json preview_subtitles.json \
+     --styles-json .auto-cut-work/preview_styles.json \
+     --subtitle-styles-json .auto-cut-work/preview_subtitles.json \
      --srt 口播字幕文件.srt \
      --topic "<解说方向>" \
      --aspect <实际画幅> \
-     --ai-bgm "<定制曲名>=bgm_ai_1.mp3" \
+     --ai-bgm "<定制曲名>=.auto-cut-work/bgm_ai_1.mp3" \
      --keywords "<本片关键词>" \
      --duration 20 \
-     --output 风格与字幕预览.html
+     --output .auto-cut-work/风格与字幕预览.html
    ```
-4. 抽几帧快速自检画面无遮挡、无裁切、无乱码后，后台启动 `python scripts/serve_preview.py --html 风格与字幕预览.html --out preview_selection.json`，明确提供**浏览器可点网址**（一键确认回传）和备选离线文件 `风格与字幕预览.html`，等用户拍板字幕和 BGM（或提出画面修改意见）。
+4. 抽几帧快速自检画面无遮挡、无裁切、无乱码后，后台启动 `python scripts/serve_preview.py --html .auto-cut-work/风格与字幕预览.html --out .auto-cut-work/preview_selection.json`，明确提供**浏览器可点网址**（一键确认回传）和备选离线文件 `.auto-cut-work/风格与字幕预览.html`，等用户拍板字幕和 BGM（或提出画面修改意见）。
 
 ---
 
@@ -106,5 +107,5 @@ description: >-
    - 确认口播人声响亮清晰无明显底噪（必要时用 FFmpeg 温和增益/降噪）；
    - 启用 BGM 时按 `bgm_path` 与 `bgm_volume_db`（默认 `-18dB`）执行 FFmpeg 人声闪避混音；
    - 输出 **`最终成片-video.mp4`**（重名递增 `-1`、`-2`），强制 `H.264 (libx264) + AAC + yuv420p`。
-3. **抽帧验收再交付**：用 `scripts/check_render_frames.py --video 最终成片-video.mp4 --storyboard storyboard.json --contact-sheet`（以及 `--only-targets` 专项抽检全部点击/标注触发帧）肉眼核验全片核心片段与**每一个定位落点**（无画面卡死、无字幕越界、无标注/点击错位、无乱码），发现任何偏差直接修坐标重渲后再交付。
+3. **抽帧验收再交付**：用 `scripts/check_render_frames.py --video 最终成片-video.mp4 --storyboard .auto-cut-work/storyboard.json --contact-sheet`（以及 `--only-targets` 专项抽检全部点击/标注触发帧）肉眼核验全片核心片段与**每一个定位落点**（无画面卡死、无字幕越界、无标注/点击错位、无乱码），发现任何偏差直接修坐标重渲后再交付。交付前确认根目录整洁，无临时文件外泄。
 4. **按需沉淀风格包**：交付成片后询问用户是否满意；仅在用户明确表示希望沉淀复用时，再生成独立的 `motion-preset/` 目录（见 `references/storyboard-schema.md`）。

@@ -1321,7 +1321,7 @@ def main() -> None:
     parser.add_argument("--sub-bottom", default="", help="可选：自定义字幕距底部 CSS 偏移（如 5.5%% 或 22%%）")
     parser.add_argument("--max-video-side", type=int, default=960, help="内联预览视频最大边长像素（默认 960）")
     parser.add_argument("--no-embed", action="store_true", help="不内联视频/音频 Base64，仅引用路径（默认开启内联以兼容 IDE 预览）")
-    parser.add_argument("--output", default="风格与字幕预览.html", help="输出 HTML 路径")
+    parser.add_argument("--output", default=".auto-cut-work/风格与字幕预览.html", help="输出 HTML 路径（默认 .auto-cut-work/风格与字幕预览.html）")
     args = parser.parse_args()
 
     preset_info = load_motion_preset_defaults(args.motion_preset)
@@ -1611,6 +1611,7 @@ def main() -> None:
     )
 
     out_path = Path(args.output).resolve()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html_out, encoding="utf-8")
     print(
         json.dumps(

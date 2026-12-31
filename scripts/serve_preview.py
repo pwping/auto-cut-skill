@@ -21,8 +21,8 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="启动阶段 3A 本地审片页回调服务（点击确认即自动回传给 AI）")
-    parser.add_argument("--html", default="风格与字幕预览.html", help="审片预览 HTML 路径")
-    parser.add_argument("--out", default="preview_selection.json", help="用户确认后写入的方案 JSON 路径")
+    parser.add_argument("--html", default=".auto-cut-work/风格与字幕预览.html", help="审片预览 HTML 路径（默认 .auto-cut-work/风格与字幕预览.html）")
+    parser.add_argument("--out", default=".auto-cut-work/preview_selection.json", help="用户确认后写入的方案 JSON 路径（默认 .auto-cut-work/preview_selection.json）")
     parser.add_argument("--port", type=int, default=18765, help="监听端口（默认 18765，若被占用自动分配空闲端口）")
     parser.add_argument(
         "--keep-alive",
@@ -78,6 +78,7 @@ def main() -> None:
                 return
 
             with write_lock:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
                 out_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
             resp = json.dumps({"ok": True, "selection_file": str(out_path)}, ensure_ascii=False).encode("utf-8")

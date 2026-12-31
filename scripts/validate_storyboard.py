@@ -27,8 +27,15 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
 def resolve_asset(base_dir: Path, raw_path: str) -> Path:
+    """支持相对路径按 storyboard 同级目录 -> 当前工作根目录 -> 上级目录依次解析，适配 .auto-cut-work/ 隔离布局。"""
     p = Path(raw_path)
-    return p if p.is_absolute() else (base_dir / p).resolve()
+    if p.is_absolute():
+        return p
+    for root in (base_dir, Path.cwd(), base_dir.parent):
+        cand = (root / p).resolve()
+        if cand.exists():
+            return cand
+    return (base_dir / p).resolve()
 
 
 def probe_media_meta(media_path: Path) -> Tuple[Optional[float], Optional[int], Optional[int]]:
@@ -100,7 +107,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="渲染前强校验 storyboard.json（画幅/覆盖项/点击与标注时间空间精准映射/素材存在性）"
     )
-    parser.add_argument("--storyboard", default="storyboard.json", help="分镜 JSON 路径")
+    parser.add_argument("--storyboard", default=".auto-cut-work/storyboard.json", help="分镜 JSON 路径（默认 .auto-cut-work/storyboard.json）")
     parser.add_argument("--skip-file-check", action="store_true", help="跳过本地素材文件存在性检查（仅用于草稿阶段）")
     args = parser.parse_args()
 

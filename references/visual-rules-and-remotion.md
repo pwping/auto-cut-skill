@@ -19,7 +19,7 @@
 
 ## 2. Remotion 工程底座复用
 
-在 `.remotion-work/` 初始化工程时，直接复制并复用 `templates/remotion-starter/`：
+在 `.auto-cut-work/remotion/` 初始化工程时，直接复制并复用 `templates/remotion-starter/`：
 - `src/Root.tsx`：用 `calculateMetadata` 动态读取画幅、帧率与总帧数。
 - `src/utils/timing.ts`：用 `secToFrameRange(startSec, endSec, fps)` 无缝计算 `<Sequence>` 的 `from` 与 `durationInFrames`，消灭 1 帧闪烁或重叠。
 - `src/components/SubtitleBar.tsx`：同步字幕、自动换行与关键词高亮（样式由本片设计传入，与预览页 1:1 一致）。
@@ -107,34 +107,34 @@ export const ActiveVideoClip: React.FC<{
    - 从 `口播字幕词级.json` 读出说到该操作的精确时刻 `atSec`；
    - 对视频素材，先用时间轴扫描找到目标按钮**完全静止可见**的素材时刻 `mediaSec`（绝不在页面滑动转场、白屏加载、或已经切走的画面上打点）：
      ```bash
-     python scripts/locate_frames.py --input <录屏.mp4> --scan-start 0 --scan-end 12 --scan-step 0.5 --out-dir .locate-grid
+     python scripts/locate_frames.py --input <录屏.mp4> --scan-start 0 --scan-end 12 --scan-step 0.5 --out-dir .auto-cut-work/locate-grid
      ```
    - 通过调整该分镜的 `videoStartSec` / `playbackRate`（或拆分短分镜），确保公式严丝合缝：
      `mediaSec = videoStartSec + (atSec - sceneStartSec) * playbackRate`
 2. **高精度网格测量（5% 细分网格 + 2% 局部放大精读）**：
-   - 对图片或视频的精确 `mediaSec` 抽带 5% 细分标尺的高清网格图（同时记下返回的 `source_size: [mediaWidth, mediaHeight]` 写入 `storyboard.json`）：
+   - 对图片或视频的精确 `mediaSec` 抽带 5% 细分标尺的高清网格图（同时记下返回的 `source_size: [mediaWidth, mediaHeight]` 写入 `.auto-cut-work/storyboard.json`）：
      ```bash
-     python scripts/locate_frames.py --input <素材> --times <mediaSec> --out-dir .locate-grid
+     python scripts/locate_frames.py --input <素材> --times <mediaSec> --out-dir .auto-cut-work/locate-grid
      ```
    - 遇到小按钮、小复选框、表单输入行或密集键盘/列表时，**必须加 `--crop x,y,w,h` 做局部放大精读**（2% 步进原图绝对坐标，误差 ≤ ±0.5%）：
      ```bash
-     python scripts/locate_frames.py --input <素材> --times <mediaSec> --crop 10,65,80,30 --out-dir .locate-grid
+     python scripts/locate_frames.py --input <素材> --times <mediaSec> --crop 10,65,80,30 --out-dir .auto-cut-work/locate-grid
      ```
 3. **渲染前硬校验（统一数据驱动，严禁 TSX 硬编码绕过校验）**：
-   - 所有定位坐标必须统一写入 `storyboard.json` 并由 Remotion 组件直接读取，**严禁在 `.tsx` 中手写未经核验的硬编码坐标**；
+   - 所有定位坐标必须统一写入 `.auto-cut-work/storyboard.json` 并由 Remotion 组件直接读取，**严禁在 `.tsx` 中手写未经核验的硬编码坐标**；
    - 使用 `<MediaStage>` 时务必传入外框精确像素 `containerWidth`、`containerHeight` 与原素材显示尺寸 `mediaWidth`、`mediaHeight`（`locate_frames.py` 与 `validate_storyboard.py` 已自动处理手机录屏 `rotation` 和图片 `EXIF` 旋转）；
    - 若视频中目标元素正在滑动或停留 `< 0.8s`，先通过拆分 `<Sequence>` 或短暂定格/降速让目标稳定呈现，确保定格帧与 `mediaSec` 为同一帧。
    ```bash
-   python scripts/validate_storyboard.py --storyboard storyboard.json
+   python scripts/validate_storyboard.py --storyboard .auto-cut-work/storyboard.json
    ```
 4. **渲染前十字准星回绘核验（最关键的零成本抓错关卡）**：
    - 批量回绘全片所有 `clicks` / `highlights` 到原素材精确 `mediaSec` 帧上（单帧微调也可用 `--mark x,y --mark-label "..."` 秒级核验）：
      ```bash
-     python scripts/locate_frames.py --verify-storyboard storyboard.json --out-dir .locate-verify
+     python scripts/locate_frames.py --verify-storyboard .auto-cut-work/storyboard.json --out-dir .auto-cut-work/locate-verify
      ```
    - 用 `read_file` 亲眼核验 `verify_sheet_*.jpg`（看不清的细节再读单张图）：**红点十字准星必须正中目标按钮/输入框/文字中心，且当前帧确实是目标页面**。哪怕有一处偏了或处于转场中间，立即修正坐标或 `videoStartSec` 并重跑核验，直到 100% 精准才允许启动 Remotion 渲染！
 5. **渲染后成片触发帧复检**：
-   - 渲染完毕后，运行 `python scripts/check_render_frames.py --video <成片> --storyboard storyboard.json --only-targets --contact-sheet`，用 `read_file` 确认最终成片中每一个定位点都分毫不差。
+   - 渲染完毕后，运行 `python scripts/check_render_frames.py --video <成片> --storyboard .auto-cut-work/storyboard.json --only-targets --contact-sheet`，用 `read_file` 确认最终成片中每一个定位点都分毫不差。
 
 ### 3.3 人物头像平滑动态编排（单路视频源）
 - 全片**只挂载唯一一路口播人物视频源**，严禁叠第二路造成重影、闪帧或双音轨。
@@ -152,10 +152,10 @@ export const ActiveVideoClip: React.FC<{
 
 ## 4. 参考视频与动效库复用（有参考才执行）
 
-- **标准 `motion-preset*` 复刻**：原目录只读。先 `read_file` 看 `preview-frames/`，拷贝 `components/` 至 `.remotion-work/src/preset/` 直接复用组件并替换新文案与素材，预览页传 `--motion-preset <目录>`。
+- **标准 `motion-preset*` 复刻**：原目录只读。先 `read_file` 看 `preview-frames/`，拷贝 `components/` 至 `.auto-cut-work/remotion/src/preset/` 直接复用组件并替换新文案与素材，预览页传 `--motion-preset <目录>`。
 - **参考视频逆向复刻**（绝不挪用原片画面）：
-  1. `python scripts/analyze_ref_video.py keyframes --input <参考视频> --out-dir .ref-frames --max-frames 12`
-  2. `python scripts/analyze_ref_video.py strip --input <参考视频> --times <典型秒数> --window 0.9 --out-dir .ref-frames`
+  1. `python scripts/analyze_ref_video.py keyframes --input <参考视频> --out-dir .auto-cut-work/ref-frames --max-frames 12`
+  2. `python scripts/analyze_ref_video.py strip --input <参考视频> --times <典型秒数> --window 0.9 --out-dir .auto-cut-work/ref-frames`
   3. 用 `read_file` 观察配色 HEX、字体层级、切镜节奏与缓动曲线，在 Remotion 中复刻出 20 秒样片，再用 `analyze_ref_video.py compare` 左右对照微调。
 
 ---
@@ -163,37 +163,37 @@ export const ActiveVideoClip: React.FC<{
 ## 5. 20 秒预览页、实时 SFX 与音频混音
 
 ### 5.1 实时动作音效（`Shouzhuo-SFX`）
-根据 Remotion 动画时间点写 `sfx_actions.json`（详见 [sfx-guide.md](./sfx-guide.md)），合成并挂载在顶层（音量 `0.30～0.42`，不盖人声）：
+根据 Remotion 动画时间点写 `.auto-cut-work/sfx_actions.json`（详见 [sfx-guide.md](./sfx-guide.md)），合成并挂载在顶层（音量 `0.30～0.42`，不盖人声）：
 ```bash
-python scripts/sfx/render_sfx.py sfx_actions.json --out .remotion-work/public/sfx_mix.wav
+python scripts/sfx/render_sfx.py .auto-cut-work/sfx_actions.json --out .auto-cut-work/remotion/public/sfx_mix.wav
 ```
 
 ### 5.2 生成 20 秒精做样片与交互式预览页
-只渲染 **1 套最合适的 20 秒样片**（`hideSubtitle: true`），搭配 **3 款差异化候选字幕**（`preview_subtitles.json`）与 **定制/内置 BGM**：
+只渲染 **1 套最合适的 20 秒样片**（`hideSubtitle: true`），搭配 **3 款差异化候选字幕**（`.auto-cut-work/preview_subtitles.json`）与 **定制/内置 BGM**：
 ```bash
 # 以 30fps 为例，20 秒为 0-599 帧（60fps 为 0-1199）
-npx remotion render src/index.ts MainVideo preview-style-1.mp4 --frames=0-599 --props=props-preview.json --codec=h264 --pixel-format=yuv420p
+npx remotion render src/index.ts MainVideo ../preview-style-1.mp4 --frames=0-599 --props=props-preview.json --codec=h264 --pixel-format=yuv420p
 
 # 可选：现场合成 1 首贴合本片的定制卡点 BGM（详见 references/bgm-guide.md）
-python scripts/generate_bgm.py bgm_score_1.json --out bgm_ai_1.mp3
+python scripts/generate_bgm.py .auto-cut-work/bgm_score_1.json --out .auto-cut-work/bgm_ai_1.mp3
 
 # 生成 20 秒审片页（单套样片 + 3 款字幕实时切换 + BGM 试听与音量调节）
 python scripts/build_preview_html.py \
-  --styles-json preview_styles.json \
-  --subtitle-styles-json preview_subtitles.json \
+  --styles-json .auto-cut-work/preview_styles.json \
+  --subtitle-styles-json .auto-cut-work/preview_subtitles.json \
   --srt 口播字幕文件.srt \
   --topic "<解说方向>" \
   --aspect 9:16 \
-  --ai-bgm "<定制曲名>=bgm_ai_1.mp3" \
+  --ai-bgm "<定制曲名>=.auto-cut-work/bgm_ai_1.mp3" \
   --keywords "<本片关键词>" \
   --duration 20 \
-  --output 风格与字幕预览.html
+  --output .auto-cut-work/风格与字幕预览.html
 ```
 
 ### 5.3 成片人声优化、BGM 人声闪避与通用封装
-若原始口播声音偏小或有轻微底噪，可在混音前对人声做温和降噪与响度提升（如 `highpass=f=80,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11`）。启用 BGM 时用 FFmpeg 一步完成人声闪避与通用兼容封装：
+若原始口播声音偏小或有轻微底噪，可在混音前对人声做温和降噪与响度提升（如 `highpass=f=80,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11`）。启用 BGM 时用 FFmpeg 一步完成人声闪避与通用兼容封装（中间无 BGM 渲染件放 `.auto-cut-work/raw_render.mp4`，仅最终成片输出到当前目录）：
 ```bash
-ffmpeg -y -i raw_render.mp4 -stream_loop -1 -i "<BGM_PATH>" \
+ffmpeg -y -i .auto-cut-work/raw_render.mp4 -stream_loop -1 -i "<BGM_PATH>" \
   -filter_complex "[1:a]volume=<BGM_VOLUME_DB>dB[bgm];[bgm][0:a]sidechaincompress=threshold=0.03:ratio=3:attack=40:release=280[ducked];[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=2[aout]" \
   -map 0:v -map "[aout]" \
   -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p \

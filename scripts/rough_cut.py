@@ -960,7 +960,7 @@ def main() -> None:
     parser.add_argument(
         "--audio-only",
         action="store_true",
-        help="仅导出纯音频草稿（默认 .rough_cut_draft.mp3），用于渲染高清视频前秒速复听自检",
+        help="仅导出纯音频草稿（默认 .auto-cut-work/rough_cut_draft.mp3），用于渲染高清视频前秒速复听自检",
     )
     parser.add_argument("--pad-start", type=float, default=0.05, help="句首留白秒数（默认 0.05s，避开开口前吸气）")
     parser.add_argument("--pad-end", type=float, default=0.12, help="句尾留白秒数（默认 0.12s，保留尾音自然衰减）")
@@ -1086,7 +1086,8 @@ def main() -> None:
         output_path = Path(args.output).resolve()
         output_path.parent.mkdir(parents=True, exist_ok=True)
     elif args.audio_only:
-        output_path = output_dir / ".rough_cut_draft.mp3"
+        output_path = output_dir / ".auto-cut-work" / "rough_cut_draft.mp3"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
     elif args.overwrite:
         output_path = output_dir / f"{args.base_name}{ext}"
     else:

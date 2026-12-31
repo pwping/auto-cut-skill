@@ -6,6 +6,7 @@ venv/
 
 # Node / Remotion 渲染临时目录
 node_modules/
+.auto-cut-work/
 .remotion-work/
 .ref-frames/
 .locate-grid/

@@ -434,7 +434,7 @@ def main() -> None:
 
     p_key = sub.add_parser("keyframes", help="抽取参考视频切镜关键帧、精确时间戳与总览拼图")
     p_key.add_argument("--input", required=True, help="参考视频路径")
-    p_key.add_argument("--out-dir", default=".ref-frames", help="输出目录（默认 .ref-frames）")
+    p_key.add_argument("--out-dir", default=".auto-cut-work/ref-frames", help="输出目录（默认 .auto-cut-work/ref-frames）")
     p_key.add_argument("--scene-threshold", type=float, default=0.22, help="切镜检测灵敏度（默认 0.22）")
     p_key.add_argument("--max-frames", type=int, default=12, help="最多抽取关键帧数（默认 12）")
     p_key.add_argument("--width", type=int, default=960, help="单帧最大宽度（默认 960）")
@@ -448,7 +448,7 @@ def main() -> None:
     p_strip.add_argument("--cols", type=int, default=4, help="网格列数（默认 4）")
     p_strip.add_argument("--rows", type=int, default=3, help="网格行数（默认 3，4x3 共 12 帧）")
     p_strip.add_argument("--tile-width", type=int, default=480, help="每格宽度像素（默认 480）")
-    p_strip.add_argument("--out-dir", default=".ref-frames", help="输出目录（默认 .ref-frames）")
+    p_strip.add_argument("--out-dir", default=".auto-cut-work/ref-frames", help="输出目录（默认 .auto-cut-work/ref-frames）")
     p_strip.set_defaults(func=cmd_strip)
 
     p_cmp = sub.add_parser("compare", help="把参考帧与我方复刻帧拼成左右 A/B 对比图，用于逐项找差异修正")
@@ -459,7 +459,7 @@ def main() -> None:
     p_cmp.add_argument("--ref-label", default="REF (参考基准)", help="左侧参考标签")
     p_cmp.add_argument("--gen-label", default="GEN (本次复刻)", help="右侧复刻标签")
     p_cmp.add_argument("--height", type=int, default=540, help="对比图单侧画面高度（默认 540）")
-    p_cmp.add_argument("--output", default=".ref-frames/compare_ab.jpg", help="输出对比图路径")
+    p_cmp.add_argument("--output", default=".auto-cut-work/ref-frames/compare_ab.jpg", help="输出对比图路径")
     p_cmp.set_defaults(func=cmd_compare)
 
     args = parser.parse_args()
