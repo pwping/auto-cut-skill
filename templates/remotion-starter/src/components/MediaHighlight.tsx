@@ -77,10 +77,12 @@ export const MediaStage: React.FC<MediaStageProps> = ({
       flexShrink: 0,
     };
   } else {
-    // 兜底：未传容器精确像素时用 aspectRatio 贴合（建议在 Remotion 中始终传入 containerWidth / containerHeight）
+    // 兜底：未传容器精确像素时保持原始比例且不超出父容器（强烈建议始终传入 containerWidth / containerHeight）
     stageStyle = {
       position: 'relative',
       aspectRatio: `${safeW} / ${safeH}`,
+      width: safeW >= safeH ? '100%' : 'auto',
+      height: safeW >= safeH ? 'auto' : '100%',
       maxWidth: '100%',
       maxHeight: '100%',
       flexShrink: 0,
@@ -96,6 +98,7 @@ export const MediaStage: React.FC<MediaStageProps> = ({
     <div
       style={{
         position: 'relative',
+        boxSizing: 'border-box',
         width: containerWidth ?? '100%',
         height: containerHeight ?? '100%',
         overflow: 'hidden',
@@ -111,19 +114,24 @@ export const MediaStage: React.FC<MediaStageProps> = ({
 };
 
 export interface MediaAnchorProps {
-  /** 相对原素材真实画面的精确中心点百分比坐标 0-100 */
+  /** 相对原素材真实画面的精确目标点百分比坐标 0-100 */
   x: number;
   y: number;
   /** 可选 zIndex（默认 30） */
   zIndex?: number;
-  /** 任意自由创作的点击/指示/动效内容，其几何中心将精确锚定在 (x%, y%) */
+  /**
+   * 任意自由创作的视觉引导内容。
+   * 注意：MediaAnchor 是 0×0 纯数学零尺寸原点，内部 (0, 0) 精确对应原素材的 (x%, y%)。
+   * 中心图形请用 position:'absolute', left:0, top:0, transform:'translate(-50%,-50%)' 钉在原点，
+   * 旁挂文字/说明请用 position:'absolute' 从原点向外偏移，绝不会因为文字长度把目标落点拉偏！
+   */
   children?: React.ReactNode;
 }
 
 /**
- * 纯点位中心锚点容器（零形态暗示、零预设动效）：
- * 必须放置在 <MediaStage> 内部；自动 translate(-50%, -50%) 使子动效几何中心严格对齐原素材 (x%, y%)，
- * 杜绝因动效组件自身宽高导致的左上角偏移。
+ * 纯 0×0 零尺寸点位原点容器（零形态暗示、零预设动效、零拉偏）：
+ * 必须放置在 <MediaStage> 内部；容器自身宽高恒为 0，(0, 0) 严格锚定原素材 (x%, y%)，
+ * 彻底杜绝传统 translate(-50%, -50%) 包裹“图形 + 旁挂文字”时被文字宽度拉偏落点的 Bug。
  */
 export const MediaAnchor: React.FC<MediaAnchorProps> = ({
   x,
@@ -137,7 +145,9 @@ export const MediaAnchor: React.FC<MediaAnchorProps> = ({
         position: 'absolute',
         left: `${x}%`,
         top: `${y}%`,
-        transform: 'translate(-50%, -50%)',
+        width: 0,
+        height: 0,
+        overflow: 'visible',
         pointerEvents: 'none',
         zIndex,
       }}

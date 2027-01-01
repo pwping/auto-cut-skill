@@ -35,7 +35,8 @@
 > **最常见的定位漂移根因（必须杜绝）**：
 > 1. 直接给 `<OffthreadVideo>` 设置 `objectFit: 'contain'` 或 `'cover'`，再把标注挂在外层容器的 `left: x%; top: y%` 上——黑边留白或裁切会导致坐标系线性偏移；
 > 2. 把 `transform: scale(...)` 写在 `<OffthreadVideo>` 自身上，却把标注挂在外层容器——镜头一放大，落点立刻飞走；
-> 3. 动效组件自身有宽高，直接 `left: x%; top: y%` 而没居中锚定——导致中心点偏移到左上角。
+> 3. 把“焦点图形 + 旁挂说明文字”放在同一个 flex 盒里整体 `translate(-50%, -50%)`——文字宽度会把焦点图形整体往反方向拉偏几十像素！**必须使用 `0×0` 零尺寸 `<MediaAnchor x y>`，核心图形独立绝对居中于 `(0, 0)`，旁挂说明文字独立绝对定位从原点向外延伸**；
+> 4. 给 `<MediaStage>` 自身加 `border`/`padding` 导致内部实际可用宽高小于传入的 `containerWidth`/`containerHeight`——装饰外壳（边框、圆角、阴影）应包在 `<MediaStage>` 外部！
 
 **标准零偏差写法（复用 `templates/remotion-starter/src/components/MediaHighlight.tsx` 中的 `MediaStage`、`MediaAnchor`、`MediaHighlight`）**：
 - `MediaStage` 仅负责**纯几何坐标对齐**（不预设任何动效形态）：内部舞台盒严格锁定为原素材真实像素比例 `mediaWidth / mediaHeight`，视频/图片在内部用 `objectFit: 'fill'` 铺满（0 变形、0 黑边），推近缩放施加在舞台盒本身；

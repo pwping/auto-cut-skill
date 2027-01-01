@@ -167,7 +167,7 @@ def probe_media_info(src: Path) -> Tuple[Optional[float], int, int]:
 
 
 def extract_raw_frame(src: Path, dst: Path, timestamp: Optional[float] = None) -> bool:
-    """帧级精确抽取原始显示分辨率帧（自动 EXIF 旋正图片；视频采用两段式精确 seek，兼容 VFR 手机录屏）。"""
+    """帧级精确抽取原始显示分辨率帧（自动 EXIF 旋正图片；视频启用 -accurate_seek 单段精确定位，避免双 -ss 零点漂移）。"""
     if src.suffix.lower() in IMAGE_EXTS and HAS_PIL:
         try:
             with Image.open(src) as im:
@@ -177,15 +177,8 @@ def extract_raw_frame(src: Path, dst: Path, timestamp: Optional[float] = None) -
             pass
     cmd: List[str] = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
     if timestamp is not None:
-        ts = max(0.0, timestamp)
-        if ts > 2.0:
-            # 两段式精确 seek：先粗跳到目标前 1.5s，再逐帧精解 1.5s，兼顾速度与 VFR 帧级精度
-            cmd += ["-ss", f"{ts - 1.5:.3f}", "-i", str(src), "-ss", "1.500"]
-        else:
-            cmd += ["-i", str(src), "-ss", f"{ts:.3f}"]
-    else:
-        cmd += ["-i", str(src)]
-    cmd += ["-frames:v", "1", "-q:v", "2", "-update", "1", str(dst)]
+        cmd += ["-accurate_seek", "-ss", f"{max(0.0, timestamp):.3f}"]
+    cmd += ["-i", str(src), "-frames:v", "1", "-q:v", "2", "-update", "1", str(dst)]
     try:
         subprocess.run(cmd, check=True)
         return dst.exists()
